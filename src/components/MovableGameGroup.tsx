@@ -1,37 +1,26 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type CSSProperties } from 'react';
 import { PANEL_FOCUS_EVENT, usePanelStacking } from '../hooks/usePanelStacking';
 import './MovableGameGroup.css';
 export const GAME_GROUP_SIZE_KEY = 'shogi-game-group-size';
 export type GroupCorner = 'nw' | 'ne' | 'sw' | 'se';
 const corners: GroupCorner[] = ['nw', 'ne', 'sw', 'se'];
-const MIN_SIZE = 0.5, MAX_SIZE = 1.5;
-export interface GroupResizeStart { width: number; height: number; size: number; outerZoom: number; offset: { x: number; y: number }; corner: GroupCorner; visible?: { left: number; top: number; boardLeft: number; boardRight: number; boardTop: number; viewportWidth: number; viewportHeight: number } }
+const MIN_SIZE = 0.5;
+export interface GroupResizeStart { width: number; height: number; size: number; outerZoom: number; offset: { x: number; y: number }; corner: GroupCorner; originInset?: { x: number; y: number } }
 export function resizeGameGroup(start: GroupResizeStart, dx: number, dy: number) {
   const west = start.corner.includes('w'), north = start.corner.includes('n');
   const projection = (dx * (west ? -1 : 1) * start.width + dy * (north ? -1 : 1) * start.height) / (start.width ** 2 + start.height ** 2);
-  let low = MIN_SIZE / start.size, high = MAX_SIZE / start.size;
-  const visible = start.visible;
-  if (visible) {
-    const restrict = (base: number, coefficient: number, minimum: number, maximum: number) => {
-      if (Math.abs(coefficient) < .001) return;
-      const first = 1 + (minimum - base) / coefficient, second = 1 + (maximum - base) / coefficient;
-      low = Math.max(low, Math.min(first, second)); high = Math.min(high, Math.max(first, second));
-    };
-    restrict(visible.boardRight, visible.boardRight - visible.left - (west ? start.width : 0), 80, Infinity);
-    restrict(visible.boardLeft, visible.boardLeft - visible.left - (west ? start.width : 0), -Infinity, visible.viewportWidth - 80);
-    restrict(visible.boardTop, visible.boardTop - visible.top - (north ? start.height : 0), 8, visible.viewportHeight - 40);
-  }
-  const ratio = low <= high ? Math.max(low, Math.min(high, 1 + projection)) : 1;
+  // Keep a usable minimum, but let the user enlarge beyond the viewport.
+  const ratio = Math.max(MIN_SIZE / start.size, 1 + projection);
   const size = start.size * ratio;
-  return { size, offset: { x: start.offset.x + (west ? start.width * (1 - ratio) / start.outerZoom : 0), y: start.offset.y + (north ? start.height * (1 - ratio) / start.outerZoom : 0) } };
+  return { size, offset: { x: start.offset.x + ((start.originInset?.x ?? 0) + (west ? start.width : 0)) * (1 - ratio) / start.outerZoom, y: start.offset.y + ((start.originInset?.y ?? 0) + (north ? start.height : 0)) * (1 - ratio) / start.outerZoom } };
 }
 function savedSize() {
-  try { const size = Number(localStorage.getItem(GAME_GROUP_SIZE_KEY) ?? 1); if (Number.isFinite(size)) return Math.max(MIN_SIZE, Math.min(MAX_SIZE, size)); } catch { /* Default scale. */ }
+  try { const size = Number(localStorage.getItem(GAME_GROUP_SIZE_KEY) ?? 1); if (Number.isFinite(size)) return Math.max(MIN_SIZE, size); } catch { /* Default scale. */ }
   return 1;
 }
 export const GAME_GROUP_POSITION_KEY = 'shogi-game-group-position';
 interface Offset { x: number; y: number }
-const headings = '.column-numbers, .captured-pieces h3, .move-log h3';
+const headings = '.column-numbers, .captured-pieces h3';
 function savedOffset(): Offset {
   try {
     const value = JSON.parse(localStorage.getItem(GAME_GROUP_POSITION_KEY) ?? 'null');
@@ -47,6 +36,26 @@ export function MovableGameGroup({ children }: { children: ReactNode }) {
   sizeRef.current = size;
   const [offset, setOffset] = useState(savedOffset);
   const frame = useRef<HTMLDivElement>(null);
+  const [resizeBounds, setResizeBounds] = useState<{ left: number; top: number; width: number; height: number; handleScale: number } | null>(null);
+  const surfaceRect = () => {
+    const rects = Array.from(frame.current?.querySelectorAll('.board, .captured-pieces') ?? [])
+      .map(element => element.getBoundingClientRect()).filter(rect => rect.width > 0 && rect.height > 0);
+    if (!rects.length) return frame.current!.getBoundingClientRect();
+    const left = Math.min(...rects.map(rect => rect.left)), top = Math.min(...rects.map(rect => rect.top));
+    const right = Math.max(...rects.map(rect => rect.right)), bottom = Math.max(...rects.map(rect => rect.bottom));
+    return { left, top, right, bottom, width: right - left, height: bottom - top } as DOMRect;
+  };
+  // Handles follow the painted board/trays, including the perspective projection,
+  // rather than the much larger layout box with reserved space for panels.
+  useLayoutEffect(() => {
+    const element = frame.current!;
+    const rect = element.getBoundingClientRect(), surface = surfaceRect();
+    if (!rect.width || !element.offsetWidth) return;
+    const scale = rect.width / element.offsetWidth;
+    const next = { handleScale: 1 / scale, left: (surface.left - rect.left) / scale, top: (surface.top - rect.top) / scale, width: surface.width / scale, height: surface.height / scale };
+    setResizeBounds(current => current && Object.keys(next).every(key => Math.abs(current[key as keyof typeof next] - next[key as keyof typeof next]) < 0.1) ? current : next);
+  });
+
   const drag = useRef<{ pointer: number; x: number; y: number; offset: Offset; scale: number; moved: boolean; resize?: GroupResizeStart } | null>(null);
   const lastTap = useRef<{ time: number; x: number; y: number; corner?: GroupCorner } | null>(null);
   const limit = (next: Offset, current: Offset): Offset => {
@@ -77,17 +86,19 @@ export function MovableGameGroup({ children }: { children: ReactNode }) {
     if (frame.current) observer.observe(frame.current);
     return () => { window.removeEventListener('resize', resize); observer.disconnect(); };
   }, []);
-  const visibleBounds = (rect: DOMRect) => {
-    const anchor = frame.current?.querySelector('.column-numbers')?.getBoundingClientRect() ?? rect;
-    return { left: rect.left, top: rect.top, boardLeft: anchor.left, boardRight: anchor.right, boardTop: anchor.top, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
-  };
+  useEffect(() => {
+    const reset = () => { drag.current = null; setSize(1); setOffset({ x: 0, y: 0 }); };
+    window.addEventListener('game-workspace:reset-layout', reset);
+    return () => window.removeEventListener('game-workspace:reset-layout', reset);
+  }, []);
   const down = (event: PointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     const corner = target.closest<HTMLElement>('[data-group-corner]')?.dataset.groupCorner as GroupCorner | undefined;
     if (event.button !== 0 || (!corner && (!target.closest(headings) || target.closest('button, input, textarea, select, a')))) return;
-    const rect = frame.current!.getBoundingClientRect();
-    const outerZoom = frame.current!.offsetWidth ? rect.width / frame.current!.offsetWidth / size || 1 : 1;
-    drag.current = { resize: corner ? { width: rect.width, height: rect.height, size, outerZoom, offset, corner, visible: visibleBounds(rect) } : undefined, pointer: event.pointerId, x: event.clientX, y: event.clientY, offset, moved: false, scale: outerZoom };
+    const groupRect = frame.current!.getBoundingClientRect();
+    const rect = corner ? surfaceRect() : groupRect;
+    const outerZoom = frame.current!.offsetWidth ? groupRect.width / frame.current!.offsetWidth / size || 1 : 1;
+    drag.current = { resize: corner ? { width: rect.width, height: rect.height, size, outerZoom, offset, corner, originInset: { x: rect.left - groupRect.left, y: rect.top - groupRect.top } } : undefined, pointer: event.pointerId, x: event.clientX, y: event.clientY, offset, moved: false, scale: outerZoom };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
   };
@@ -116,16 +127,17 @@ export function MovableGameGroup({ children }: { children: ReactNode }) {
     drag.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
-  return <div ref={frame} className="compact-main-content movable-game-group" style={{ zIndex, transform: `translate(${offset.x}px, ${offset.y}px)${size === 1 ? '' : ` scale(${size})`}`, transformOrigin: '0 0' }} onPointerDownCapture={event => { if (event.button === 0) window.dispatchEvent(new CustomEvent(PANEL_FOCUS_EVENT, { detail: 'game-workspace' })); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={() => { drag.current = null; }} onDoubleClick={event => { if ((event.target as HTMLElement).closest(headings)) setOffset({ x: 0, y: 0 }); }}>{children}{corners.map(corner => <div key={corner} data-group-corner={corner} className={`game-group-corner game-group-corner-${corner}`} role="button" tabIndex={0} aria-label={`Resize game group ${corner}`} title="Drag to resize proportionally; double-click to reset size" onDoubleClick={event => { event.stopPropagation(); setSize(1); }} onKeyDown={event => {
+  return <div ref={frame} className="compact-main-content movable-game-group" style={{ zIndex, transform: `translate(${offset.x}px, ${offset.y}px)${size === 1 ? '' : ` scale(${size})`}`, transformOrigin: '0 0' }} onPointerDownCapture={event => { if (event.button === 0) window.dispatchEvent(new CustomEvent(PANEL_FOCUS_EVENT, { detail: 'game-workspace' })); }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={() => { drag.current = null; }} onDoubleClick={event => { if ((event.target as HTMLElement).closest(headings)) setOffset({ x: 0, y: 0 }); }}>{children}<div className="game-group-resize-frame" style={resizeBounds ? { left: resizeBounds.left, top: resizeBounds.top, width: resizeBounds.width, height: resizeBounds.height, '--game-handle-scale': resizeBounds.handleScale } as CSSProperties : { inset: 0 }}>{corners.map(corner => <div key={corner} data-group-corner={corner} className={`game-group-corner game-group-corner-${corner}`} role="button" tabIndex={0} aria-label={`Resize game group ${corner}`} title="Drag to resize board; arrow keys adjust size; double-click resets" onDoubleClick={event => { event.stopPropagation(); setSize(1); }} onKeyDown={event => {
     if (event.key === 'Home') { event.preventDefault(); setSize(1); }
     else if (['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(event.key)) {
       event.preventDefault();
-      const rect = frame.current!.getBoundingClientRect();
-      const outerZoom = frame.current!.offsetWidth ? rect.width / frame.current!.offsetWidth / size || 1 : 1;
+      const groupRect = frame.current!.getBoundingClientRect();
+      const rect = surfaceRect();
+      const outerZoom = frame.current!.offsetWidth ? groupRect.width / frame.current!.offsetWidth / size || 1 : 1;
       const change = ['ArrowUp', 'ArrowRight'].includes(event.key) ? 0.05 : -0.05;
       const ratio = change / size;
-      const next = resizeGameGroup({ width: rect.width, height: rect.height, size, outerZoom, offset, corner, visible: visibleBounds(rect) }, rect.width * ratio * (corner.includes('w') ? -1 : 1), rect.height * ratio * (corner.includes('n') ? -1 : 1));
+      const next = resizeGameGroup({ width: rect.width, height: rect.height, size, outerZoom, offset, corner, originInset: { x: rect.left - groupRect.left, y: rect.top - groupRect.top } }, rect.width * ratio * (corner.includes('w') ? -1 : 1), rect.height * ratio * (corner.includes('n') ? -1 : 1));
       setSize(next.size); setOffset(next.offset);
     }
-  }} />)}</div>;
+  }}><span aria-hidden="true">↔</span></div>)}<span className="game-group-resize-hint" aria-hidden="true">Drag corner to resize board</span></div></div>;
 }

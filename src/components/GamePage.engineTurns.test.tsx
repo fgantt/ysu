@@ -1,4 +1,4 @@
-import { render, waitFor, act } from '@testing-library/react';
+import { render, waitFor, act, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ShogiControllerProvider } from '../context/ShogiControllerContext';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -55,6 +55,48 @@ describe('playing engine turn ownership', () => {
     vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : [] }));
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('switches the live board and both trays into a shared scene without changing the position', async () => {
+    const { controller, container } = await mountGame(InitialPositionSFEN.STANDARD, 'human', 'human');
+    const before = controller.getPosition().sfen;
+    const historyPanel = screen.getByRole('region', { name: 'Move History panel' });
+    const clockPanel = screen.getByRole('region', { name: 'Clocks panel' });
+    const initialHistory = historyPanel.getAttribute('style');
+    const initialClocks = clockPanel.getAttribute('style');
+    expect(historyPanel.closest('.movable-game-group')).toBeNull();
+    expect(clockPanel.closest('.movable-game-group')).toBeNull();
+
+    expect(screen.getByRole('navigation', { name: 'Game navigation' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand navigation' }));
+    const toggle = screen.getByRole('switch', { name: /Isometric view/ });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(localStorage.getItem('shogi-isometric-view')).toBe('true');
+    expect(container.querySelectorAll('.isometric-table .board')).toHaveLength(1);
+    expect(container.querySelectorAll('.isometric-table .captured-pieces')).toHaveLength(2);
+    expect(container.querySelectorAll('.solid-koma')).toHaveLength(40);
+    expect(historyPanel.getAttribute('style')).toBe(initialHistory);
+    expect(clockPanel.getAttribute('style')).toBe(initialClocks);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Resize game group se' }), { key: 'ArrowRight' });
+    expect(historyPanel.getAttribute('style')).toBe(initialHistory);
+    expect(clockPanel.getAttribute('style')).toBe(initialClocks);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Clocks' }));
+    expect(screen.queryByRole('region', { name: 'Clocks panel' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('shogi-workspace-visibility')!).clocks).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Clocks' }));
+    expect(screen.getByRole('region', { name: 'Clocks panel' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Clocks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset layout' }));
+    expect(screen.getByRole('region', { name: 'Clocks panel' })).toBeVisible();
+    expect(localStorage.getItem('shogi-game-group-size')).toBe('1');
+    await waitFor(() => expect(clockPanel.style.width).toBe('245px'));
+
+
+    expect(controller.getPosition().sfen).toBe(before);
+    fireEvent.click(toggle);
+    expect(container.querySelector('.isometric-stage')).toBeNull();
+    expect(controller.getPosition().sfen).toBe(before);
+  });
 
   it.each([[InitialPositionSFEN.STANDARD, 'black-config'], [rookHandicap, 'white-config']])(
     'starts only the correct engine for %s', async (sfen, expected) => {

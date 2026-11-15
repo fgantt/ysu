@@ -135,6 +135,8 @@
 }
 
 .compact-main-content {
+  /* Left panel + board + right panel + two gaps + rank-label gutter. */
+  --game-workspace-width: calc(245px + 819px + 245px + 20px + 24px);
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -619,6 +621,7 @@
 
   /* Compact layout responsive */
   .compact-main-content {
+    --game-workspace-width: 635px;
     flex-direction: column;
     align-items: center;
     gap: 15px;

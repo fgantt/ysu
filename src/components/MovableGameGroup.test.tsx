@@ -29,7 +29,7 @@ function setup() {
 }
 it('drags the whole workspace from existing headings and saves its position', () => {
   const view = setup();
-  pointer(view.getByText('Move History'), 'pointerdown', 200, 100);
+  pointer(view.getByText('9 8 7'), 'pointerdown', 200, 100);
   pointer(view.frame, 'pointermove', 350, 200);
   pointer(view.frame, 'pointerup', 350, 200);
   expect(view.frame.style.transform).toBe('translate(150px, 100px)');
@@ -39,7 +39,7 @@ it('drags the whole workspace from existing headings and saves its position', ()
 });
 it('keeps board and hand interactions usable and ignores tiny heading movements', () => {
   const view = setup();
-  for (const label of ['Pawn in hand', 'Board square']) {
+  for (const label of ['Pawn in hand', 'Board square', 'Move History']) {
     pointer(view.getByText(label), 'pointerdown', 100, 100);
     pointer(view.frame, 'pointermove', 300, 300);
     fireEvent.click(view.getByText(label));
@@ -102,13 +102,13 @@ it('anchors all four opposite corners under responsive zoom and enforces size li
     expect(north ? newTop + 400 * next.size : newTop).toBeCloseTo(north ? top + 400 : top);
     const huge = resizeGameGroup({ width: 600, height: 400, size: 1, outerZoom: 1, offset: { x: 0, y: 0 }, corner: 'se' }, 10000, 10000);
     const small = resizeGameGroup({ width: 600, height: 400, size: 1, outerZoom: 1, offset: { x: 0, y: 0 }, corner: 'se' }, -10000, -10000);
-    expect(huge.size).toBe(1.5); expect(small.size).toBe(.5);
+    expect(huge.size).toBeGreaterThan(10); expect(small.size).toBe(.5);
   }
 });
 it('keeps heading drags accurate after scaling and allows keyboard size reset', () => {
   localStorage.setItem(GAME_GROUP_SIZE_KEY, '1.2');
   const view = setup();
-  pointer(view.getByText('Move History'), 'pointerdown', 200, 100);
+  pointer(view.getByText('9 8 7'), 'pointerdown', 200, 100);
   pointer(view.frame, 'pointermove', 300, 200);
   pointer(view.frame, 'pointerup', 300, 200);
   expect(JSON.parse(localStorage.getItem(GAME_GROUP_POSITION_KEY)!)).toEqual({ x: 100, y: 100 });
@@ -117,10 +117,18 @@ it('keeps heading drags accurate after scaling and allows keyboard size reset', 
   expect(JSON.parse(localStorage.getItem(GAME_GROUP_POSITION_KEY)!)).toEqual({ x: 100, y: 100 });
 });
 
-it('stops enlarging at the viewport edge while keeping the opposite corner fixed', () => {
-  const next = resizeGameGroup({ width: 600, height: 400, size: 1, outerZoom: 1, offset: { x: 0, y: 0 }, corner: 'nw', visible: { left: 200, top: 50, boardLeft: 200, boardRight: 800, boardTop: 50, viewportWidth: 1024, viewportHeight: 768 } }, -300, -200);
-  expect(50 + next.offset.y).toBeCloseTo(8);
+it('allows enlargement beyond the old size and viewport caps while keeping the opposite corner fixed', () => {
+  const next = resizeGameGroup({ width: 600, height: 400, size: 1, outerZoom: 1, offset: { x: 0, y: 0 }, corner: 'nw' }, -1200, -800);
+  expect(next.size).toBeCloseTo(3);
+  expect(50 + next.offset.y).toBeLessThan(0);
   expect(50 + next.offset.y + 400 * next.size).toBeCloseTo(450);
+});
+
+it('restores a saved board size above the old maximum', () => {
+  localStorage.setItem(GAME_GROUP_SIZE_KEY, '3');
+  const view = setup();
+  expect(view.frame.style.transform).toContain('scale(3)');
+  expect(localStorage.getItem(GAME_GROUP_SIZE_KEY)).toBe('3');
 });
 
 it('raises the game group and secondary panels in turn while retaining other panel order', () => {
@@ -146,4 +154,17 @@ it('raises the game group and secondary panels in turn while retaining other pan
   expect(z(frames[1])).toBeGreaterThan(z(frames[0]));
   expect(z(frames[0])).toBeGreaterThan(z(group));
   expect(group.style.transform).toBe('translate(0px, 0px)');
+});
+
+
+it('keeps the opposite visible surface corner fixed when resizing an inset perspective scene', () => {
+  for (const corner of ['nw', 'ne', 'sw', 'se'] as const) {
+    const west = corner.includes('w'), north = corner.includes('n');
+    const start = { width: 600, height: 400, size: 1, outerZoom: 1, offset: { x: 10, y: 20 }, corner, originInset: { x: 80, y: 100 } };
+    const result = resizeGameGroup(start, west ? -120 : 120, north ? -80 : 80);
+    expect(result.size).toBeCloseTo(1.2);
+    const anchorX = 80 + (west ? 600 : 0), anchorY = 100 + (north ? 400 : 0);
+    expect(result.offset.x + anchorX * result.size).toBeCloseTo(start.offset.x + anchorX);
+    expect(result.offset.y + anchorY * result.size).toBeCloseTo(start.offset.y + anchorY);
+  }
 });

@@ -27,7 +27,7 @@ export function useSecondaryViewShortcuts(onOpen: (view: SecondaryView) => void,
     return () => window.removeEventListener('keydown', listener);
   }, [onOpen, available, enabled]);
 }
-export function SecondaryViewMenu({ onOpen, available, handleShortcuts = true }: { handleShortcuts?: boolean; onOpen: (view: SecondaryView) => void; available: (view: SecondaryView) => boolean }) {
+export function SecondaryViewMenu({ onOpen, available, workspaceViews, onResetLayout, handleShortcuts = true, sidebar = false }: { sidebar?: boolean; workspaceViews?: { id: string; label: string; visible: boolean; onToggle: () => void }[]; onResetLayout?: () => void; handleShortcuts?: boolean; onOpen: (view: SecondaryView) => void; available: (view: SecondaryView) => boolean }) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState({ left: 0, top: 0 });
   const container = useRef<HTMLDivElement>(null);
@@ -43,13 +43,14 @@ export function SecondaryViewMenu({ onOpen, available, handleShortcuts = true }:
       if (!rect) return;
       const width = popup.current?.getBoundingClientRect().width || Math.min(360, window.innerWidth - 16);
       const height = popup.current?.getBoundingClientRect().height || 320;
-      const parent = trigger.current?.closest('.compact-menu-popover')?.getBoundingClientRect();
+      const parent = trigger.current?.closest('.game-sidebar, .compact-menu-popover')?.getBoundingClientRect();
       // Compact game menus use a side flyout; classic toolbar View uses a dropdown.
       const preferredLeft = parent ? (parent.right + width + 8 <= window.innerWidth ? parent.right + 4 : parent.left - width - 4) : rect.left;
       setPlacement({ left: Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8)), top: Math.max(8, Math.min(parent ? rect.top : rect.bottom + 4, window.innerHeight - height - 8)) });
     };
     position();
-    popup.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const firstAction = popup.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (firstAction ?? popup.current)?.focus();
     window.addEventListener('resize', position);
     window.addEventListener('scroll', position, true);
     return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
@@ -66,8 +67,8 @@ export function SecondaryViewMenu({ onOpen, available, handleShortcuts = true }:
     return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('pointerdown', outside); };
   }, [open]);
   return <div className="secondary-view-menu" ref={container}>
-    <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls="secondary-view-options" onClick={() => setOpen(!open)} onKeyDown={event => { if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}><span aria-hidden="true">👁️</span> View <span aria-hidden="true">▸</span></button>
-    {open && createPortal(<div ref={popup} id="secondary-view-options" role="menu" aria-label="View" className="secondary-view-popover" style={placement} onKeyDown={event => {
+    <button ref={trigger} type="button" aria-label={sidebar ? 'Analysis views' : undefined} title={sidebar ? 'Analysis views' : undefined} aria-haspopup="menu" aria-expanded={open} aria-controls="secondary-view-options" onClick={() => setOpen(!open)} onKeyDown={event => { if (event.key === 'Escape' && open) { event.preventDefault(); close(); return; } if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}>{sidebar ? <><svg className="game-sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 3h18v18H3ZM3 9h18M9 9v12" /></svg><span className="game-sidebar-label">Analysis views</span></> : <><span aria-hidden="true">👁️</span> View <span aria-hidden="true">▸</span></>}</button>
+    {open && createPortal(<div ref={popup} id="secondary-view-options" role="menu" tabIndex={-1} aria-label="View" className="secondary-view-popover" style={placement} onKeyDown={event => {
       if (event.key === 'ArrowLeft' || event.key === 'Escape') { event.preventDefault(); close(); trigger.current?.focus(); return; }
       const buttons = Array.from(popup.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -78,6 +79,8 @@ export function SecondaryViewMenu({ onOpen, available, handleShortcuts = true }:
       if (event.key === 'End') next = buttons.length - 1;
       if (next !== undefined) { event.preventDefault(); buttons[next]?.focus(); }
       if (event.key === 'Tab') close();
-    }}>{secondaryViews.map(([id, label], index) => <button role="menuitem" type="button" key={id} disabled={!available(id)} aria-keyshortcuts={`${mac ? 'Meta' : 'Control'}+Alt+${index + 1}`} onClick={() => { onOpen(id); close(); trigger.current?.focus(); }}><span><span aria-hidden="true">{secondaryViewIcons[index]}</span> {label}</span><kbd>{mac ? '⌘⌥' : 'Ctrl+Alt+'}{index + 1}</kbd></button>)}</div>, document.body)}
+    }}>{workspaceViews?.map(view => <button key={view.id} role="menuitemcheckbox" type="button" aria-checked={view.visible} onClick={() => { view.onToggle(); close(); trigger.current?.focus(); }}><span>{view.visible ? '☑' : '☐'} {view.label}</span></button>)}
+    {onResetLayout && <button role="menuitem" type="button" onClick={() => { onResetLayout(); close(); trigger.current?.focus(); }}>Reset layout</button>}
+    {secondaryViews.map(([id, label], index) => <button role="menuitem" type="button" key={id} disabled={!available(id)} aria-keyshortcuts={`${mac ? 'Meta' : 'Control'}+Alt+${index + 1}`} onClick={() => { onOpen(id); close(); trigger.current?.focus(); }}><span><span aria-hidden="true">{secondaryViewIcons[index]}</span> {label}</span><kbd>{mac ? '⌘⌥' : 'Ctrl+Alt+'}{index + 1}</kbd></button>)}</div>, document.body)}
   </div>;
 }

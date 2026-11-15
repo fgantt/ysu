@@ -1,0 +1,123 @@
+.isometric-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: 820px;
+  flex-shrink: 0;
+  margin: 60px 0 0;
+  --surface-thickness: 20px;
+}
+.isometric-camera {
+  width: 1040px;
+  transform-origin: 0 0;
+  /* A seated camera: the far ranks shrink while the near edge stays level. */
+  perspective: 1600px;
+  perspective-origin: 50% 350px;
+}
+.isometric-table {
+  display: grid;
+  grid-template-columns: 180px 656px 180px;
+  gap: 12px;
+  align-items: start;
+  transform: rotateX(52deg) scale(0.9);
+  transform-origin: 50% 50%;
+}
+.isometric-table,
+.isometric-table :is(.compact-gote-captured, .compact-sente-captured, .compact-board-area, .shogi-board-container, .board-and-row-numbers, .board, .board-square, .piece, .koma-geometry, .piece-inner, .captured-pieces, .pieces-list, .pieces-list > div) {
+  transform-style: preserve-3d;
+}
+.game-page-compact .isometric-table .compact-board-area { width: 656px; }
+.game-page-compact .isometric-table .board { transform: none; box-shadow: 18px 28px 24px #0005; }
+.game-page-compact .isometric-table .column-numbers { width: 636px; }
+.game-page-compact .isometric-table .column-number-cell { width: 70px; }
+.game-page-compact .isometric-table .row-numbers { height: 690px; margin-left: 0; }
+.game-page-compact .isometric-table .row-number-cell { height: 76px; }
+.game-page-compact .isometric-table :is(.compact-gote-captured, .compact-sente-captured) {
+  width: 180px;
+  height: 260px;
+  margin-top: 28px;
+}
+.game-page-compact .isometric-table .compact-sente-captured { align-self: end; margin-bottom: 6px; }
+.game-page-compact .isometric-table .captured-pieces {
+  overflow: visible;
+  min-height: 260px;
+  box-shadow: 14px 22px 18px #0005;
+}
+.game-page-compact .isometric-table .pieces-list { transform: none; }
+/* Clipped cross-sections build a wedge: thin tip, thick base, themed outline. */
+.solid-koma .koma-body { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.solid-koma .koma-layer { position: absolute; inset: 0; pointer-events: none; }
+.solid-koma { background: none; }
+.isometric-table .piece.selected { transform: translateZ(18px); }
+.isometric-table .piece:hover { transform: translateZ(6px); }
+.isometric-table .piece.selected:hover { transform: translateZ(18px); }
+.isometric-table :is(.badge-counter, .badge-attacked, .piece-tooltip) { transform: translateZ(16px); }
+.isometric-table .promotion-modal-panel { transform: translateZ(32px); }
+/* Vertical wood edges beneath the board and trays. */
+.isometric-table :is(.board, .captured-pieces)::before,
+.isometric-table :is(.board, .captured-pieces)::after {
+  content: '';
+  position: absolute;
+  background: repeating-linear-gradient(0deg, #70411f, #936033 3px, #70411f 5px);
+  pointer-events: none;
+}
+.isometric-table :is(.board, .captured-pieces)::before {
+  top: 100%; left: 0; width: 100%; height: var(--surface-thickness);
+  transform-origin: top;
+  transform: rotateX(-90deg);
+}
+.isometric-table :is(.board, .captured-pieces)::after {
+  top: 0; left: 100%; width: var(--surface-thickness); height: 100%;
+  transform-origin: left;
+  transform: rotateY(90deg);
+}
+/* Existing side panels remain upright alongside the scene. */
+.compact-main-content:has(.isometric-stage) > .compact-left-side { width: 220px; height: 820px; }
+.compact-main-content:has(.isometric-stage) > .compact-right-side { width: 245px; }
+.isometric-table .captured-pieces { position: relative; }
+.game-page-compact .isometric-table .board-and-row-numbers .row-numbers { margin-left: 0; height: 690px; }
+.compact-main-content:has(.isometric-stage) {
+  display: grid;
+  width: var(--game-workspace-width);
+  grid-template-columns: 245px minmax(0, 1fr) 245px;
+  grid-template-rows: 320px 540px;
+  gap: 10px;
+}
+.compact-main-content:has(.isometric-stage) > .isometric-stage { grid-column: 2; grid-row: 1 / 3; }
+.compact-main-content:has(.isometric-stage) > .compact-right-side { grid-column: 3; grid-row: 1; margin-left: 0; }
+.compact-main-content:has(.isometric-stage) > .compact-left-side { grid-column: 2; grid-row: 2; width: 245px; height: 540px; }
+/* Keep the standard layout's responsive zoom. Only fit the scene itself on mobile. */
+@media (max-width: 768px) {
+  .compact-main-content:has(.isometric-stage) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 500px auto;
+    gap: 15px;
+  }
+  .compact-main-content:has(.isometric-stage) > .isometric-stage {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    justify-self: stretch;
+    height: 440px;
+  }
+  .compact-main-content:has(.isometric-stage) > .compact-left-side {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+  }
+  .compact-main-content:has(.isometric-stage) > .compact-right-side {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+  }
+}
+
+.game-page-compact .isometric-table :is(.compact-gote-captured, .compact-sente-captured) .captured-pieces {
+  overflow: visible;
+  transform-style: preserve-3d;
+}
+
+.solid-koma .koma-geometry { position: relative; flex-shrink: 0; }
+.solid-koma .piece-inner { position: absolute; inset: 0; }
+.solid-koma .koma-geometry :is(.piece-inner, .koma-layer) > :is(div, svg),
+.solid-koma .koma-geometry img { width: 100% !important; height: 100% !important; }
+.solid-koma .koma-geometry img { object-fit: fill !important; }

@@ -1,0 +1,40 @@
+.game-page-compact.game-workspace-panel { padding: 0; gap: 0; }
+.game-workspace-panel {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: min(220px, calc(100vw - 16px));
+  min-height: min(160px, calc(100vh - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  resize: both;
+  overflow: hidden;
+  border: 1px solid var(--color-border-medium, #7b879a);
+  border-radius: 8px;
+  background: var(--color-bg-panel, #192238);
+  color: var(--color-text-primary, #e9edf5);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+.game-workspace-panel[hidden] { display: none; }
+.game-workspace-panel-header { display: flex; flex-shrink: 0; min-height: 30px; background: var(--color-bg-card); }
+.game-workspace-panel-grip { flex: 1; text-align: left; cursor: grab; touch-action: none; user-select: none; }
+.game-workspace-panel-grip:active { cursor: grabbing; }
+.game-workspace-panel-header button { border: 0; background: transparent; color: inherit; font: inherit; padding: 5px 8px; }
+.game-workspace-panel-grip span { margin-right: 8px; }
+.game-workspace-panel-hide { cursor: pointer; }
+.game-workspace-panel-content { flex: 1; min-height: 0; overflow: auto; }
+.game-workspace-history { min-height: min(180px, calc(100vh - 16px)); }
+.game-workspace-history .move-log { width: 100%; height: 100%; min-height: 0; border: 0; display: flex; flex-direction: column; }
+.game-workspace-history .move-log-header h3 { display: none; }
+.game-workspace-history .move-table-container { flex: 1; min-height: 0; overflow: auto; }
+.game-workspace-clocks .compact-clock-area { width: auto; margin: 0; padding: 8px; border: 0; box-shadow: none; }
+.game-workspace-menu { flex-direction: row; overflow: visible; resize: none; min-width: 150px; min-height: 44px; border: 0; }
+.game-workspace-menu .game-workspace-panel-header { border-radius: 8px 0 0 8px; }
+.game-workspace-menu .game-workspace-panel-grip span { margin: 0; }
+.game-workspace-menu .game-workspace-panel-content { overflow: visible; }
+.game-workspace-menu .compact-menu-area { width: 100%; margin: 0; }
+.game-workspace-menu .compact-menu-toggle { border-radius: 0 8px 8px 0; }
+
+.game-workspace-clocks { min-height: min(240px, calc(100vh - 16px)); }

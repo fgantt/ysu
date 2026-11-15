@@ -4,6 +4,7 @@ import SvgPiece from './SvgPiece';
 import { BoardRef } from './Board';
 
 interface RecommendationOverlayProps {
+  localCoordinates?: boolean;
   recommendation: { from: Square | null; to: Square | null; isDrop?: boolean; pieceType?: string; isPromotion?: boolean } | null;
   boardRef: React.RefObject<HTMLDivElement | null>;
   boardComponentRef: React.RefObject<BoardRef | null>; // Added
@@ -12,7 +13,20 @@ interface RecommendationOverlayProps {
   onHighlightCapturedPiece?: (pieceType: string | null) => void;
 }
 
+function elementRect(element: HTMLElement, local: boolean) {
+  if (!local) return element.getBoundingClientRect();
+  let left = 0, top = 0;
+  let current: HTMLElement | null = element;
+  while (current) {
+    left += current.offsetLeft;
+    top += current.offsetTop;
+    current = current.offsetParent as HTMLElement | null;
+  }
+  return { left, top, width: element.offsetWidth, height: element.offsetHeight };
+}
+
 const RecommendationOverlay: React.FC<RecommendationOverlayProps> = ({
+  localCoordinates = false,
   recommendation, 
   boardRef,
   boardComponentRef,
@@ -29,10 +43,10 @@ const RecommendationOverlay: React.FC<RecommendationOverlayProps> = ({
       if (boardRef.current) {
         const boardElement = boardRef.current.querySelector('.board') as HTMLElement;
         if (boardElement) {
-          const rect = boardElement.getBoundingClientRect();
+          const rect = elementRect(boardElement, localCoordinates);
           setBoardSize({ width: rect.width, height: rect.height });
         } else {
-          const rect = boardRef.current.getBoundingClientRect();
+          const rect = elementRect(boardRef.current, localCoordinates);
           setBoardSize({ width: rect.width, height: rect.height });
         }
       }
@@ -43,14 +57,14 @@ const RecommendationOverlay: React.FC<RecommendationOverlayProps> = ({
     return () => {
       window.removeEventListener('resize', updateBoardSize);
     };
-  }, [boardRef, recommendation]);
+  }, [boardRef, recommendation, localCoordinates]);
 
   useEffect(() => {
     if (recommendation?.isDrop && recommendation.to && boardComponentRef.current && boardRef.current) {
       const squareElement = boardComponentRef.current.getSquareRef(recommendation.to.usi);
       if (squareElement) {
-        const squareRect = squareElement.getBoundingClientRect();
-        const boardRect = boardRef.current.getBoundingClientRect();
+        const squareRect = elementRect(squareElement, localCoordinates);
+        const boardRect = elementRect(boardRef.current, localCoordinates);
 
         setDropOverlayStyle({
           position: 'absolute',
@@ -71,17 +85,17 @@ const RecommendationOverlay: React.FC<RecommendationOverlayProps> = ({
     } else {
       setDropOverlayStyle({});
     }
-  }, [recommendation, boardComponentRef, boardRef, boardSize]);
+  }, [recommendation, boardComponentRef, boardRef, boardSize, localCoordinates]);
 
   useEffect(() => {
     if (!recommendation?.isDrop && recommendation?.from && recommendation?.to && boardComponentRef.current && boardRef.current) {
       const fromSquareElement = boardComponentRef.current.getSquareRef(recommendation.from.usi);
       const toSquareElement = boardComponentRef.current.getSquareRef(recommendation.to.usi);
-      const boardRect = boardRef.current.getBoundingClientRect();
+      const boardRect = elementRect(boardRef.current, localCoordinates);
 
       if (fromSquareElement && toSquareElement) {
-        const fromRect = fromSquareElement.getBoundingClientRect();
-        const toRect = toSquareElement.getBoundingClientRect();
+        const fromRect = elementRect(fromSquareElement, localCoordinates);
+        const toRect = elementRect(toSquareElement, localCoordinates);
 
         setArrowPositions({
           from: {
@@ -97,7 +111,7 @@ const RecommendationOverlay: React.FC<RecommendationOverlayProps> = ({
     } else {
       setArrowPositions(null);
     }
-  }, [recommendation, boardComponentRef, boardRef]);
+  }, [recommendation, boardComponentRef, boardRef, localCoordinates]);
 
   useEffect(() => {
     if (recommendation?.isDrop && onHighlightCapturedPiece) {

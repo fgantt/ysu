@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { shadowlessPieceUrl } from "../utils/shadowlessSvg";
 import { KANJI_MAP, ENGLISH_MAP } from "../utils/pieceMaps";
 import { PieceType } from 'tsshogi';
 import { getSvgPathForPiece, isSvgTheme } from "../utils/pieceThemes";
@@ -27,9 +28,22 @@ interface SvgPieceProps {
   size?: number;
   hideText?: boolean;
   isSelected?: boolean;
+  suppressShadows?: boolean;
 }
 
-const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size = 70, hideText = false, isSelected = false }) => {
+const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size = 70, hideText = false, isSelected = false, suppressShadows = false }) => {
+  const themePath = player && isSvgTheme(pieceThemeType || 'kanji')
+    ? getSvgPathForPiece(type as PieceType, player, pieceThemeType!) : null;
+  const [cleanArtwork, setCleanArtwork] = useState<{ path: string; url: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (suppressShadows && themePath) {
+      void shadowlessPieceUrl(themePath).then(url => {
+        if (active) setCleanArtwork({ path: themePath, url });
+      }).catch(() => { /* Keep the original artwork if a theme cannot be loaded. */ });
+    }
+    return () => { active = false; };
+  }, [suppressShadows, themePath]);
   // Early return if type is undefined
   if (!type) {
     console.warn('SvgPiece: type prop is undefined');
@@ -50,11 +64,11 @@ const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size 
           width: size,
           height: size * 1.086,
           position: 'relative',
-          filter: isSelected ? 'drop-shadow(0 8px 4px rgba(0, 0, 0, 0.6))' : 'none'
+          filter: isSelected && !suppressShadows ? 'drop-shadow(0 8px 4px rgba(0, 0, 0, 0.6))' : 'none'
         }}
       >
         <img
-          src={svgPath}
+          src={suppressShadows && cleanArtwork?.path === svgPath ? cleanArtwork.url : svgPath}
           alt={`${pieceType} piece`}
           style={{
             width: '100%',
@@ -109,7 +123,7 @@ const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size 
             preserveAspectRatio="none"
           ></image>
         </pattern>
-        {isSelected && (
+        {isSelected && !suppressShadows && (
           <filter id="piece-shadow" x="-50%" y="-50%" width="200%" height="200%">
             <feDropShadow
               dx="0"
@@ -126,7 +140,7 @@ const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size 
         fill={fillColor}
         stroke={strokeColor}
         strokeWidth="1"
-        filter={isSelected ? "url(#piece-shadow)" : undefined}
+        filter={isSelected && !suppressShadows ? "url(#piece-shadow)" : undefined}
       />
       {!hideText && (
         <text
@@ -149,4 +163,4 @@ const SvgPiece: React.FC<SvgPieceProps> = ({ type, player, pieceThemeType, size 
   );
 };
 
-export default SvgPiece;
+export default React.memo(SvgPiece);

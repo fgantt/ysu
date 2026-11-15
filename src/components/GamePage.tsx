@@ -10,11 +10,13 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShogiController } from '../context/ShogiControllerContext';
 import { ImmutablePosition, Square, PieceType as TsshogiPieceType, isPromotableRank, Color } from 'tsshogi';
+import { IsometricScene } from './IsometricScene';
 import Board, { BoardRef } from './Board';
 import CapturedPieces from './CapturedPieces';
-import GameControls from './GameControls';
+import { GameSidebar, type GameSidebarHandle } from './GameSidebar';
+import { GameWorkspacePanel, GAME_LAYOUT_RESET } from './GameWorkspacePanel';
 import { MovableGameGroup } from './MovableGameGroup';
-import { gameMenuShortcut, useGameMenuShortcuts } from '../hooks/useGameMenuShortcuts';
+import { useGameMenuShortcuts } from '../hooks/useGameMenuShortcuts';
 import RecommendationOverlay from './RecommendationOverlay';
 import SettingsPanel from './SettingsPanel';
 import MoveLog from './MoveLog';
@@ -39,6 +41,7 @@ import { playPieceMoveSound, playCheckmateSound, playDrawSound, setSoundsEnabled
 import { sendUsiCommand, parseBestMove, parseEngineInfo } from '../utils/tauriEngine';
 import { invoke } from '@tauri-apps/api/core';
 import type { CommandResponse, EngineConfig } from '../types/engine';
+import { useCoalescedCallback } from '../hooks/useCoalescedCallback';
 import { useTauriEvents } from '../hooks/useTauriEvents';
 import './GamePage.css';
 
@@ -100,16 +103,24 @@ const GamePage: React.FC<GamePageProps> = ({
   };
   const controller = useShogiController();
   const [position, setPosition] = useState<ImmutablePosition | null>(null);
-  const [isCompactMenuOpen, setIsCompactMenuOpen] = useState(false);
+  const sidebarRef = useRef<GameSidebarHandle>(null);
   const [isEvaluationVisible, setIsEvaluationVisible] = useState(() => localStorage.getItem('shogi-evaluation-visible') !== 'false');
   const [evaluationPoints, setEvaluationPoints] = useState<EvaluationPoint[]>([]);
   const [candidateSearches, setCandidateSearches] = useState<CandidateSearch[]>([]);
   const candidateSearchRef = useRef(new Map<string, CandidateSearch>());
+  const candidateDisplay = useCoalescedCallback(() => {
+    const searches = [...candidateSearchRef.current.values()];
+    // This store also notifies live analysis panels, so publish it at the same
+    // cadence as the candidate UI instead of on every engine info line.
+    for (const search of searches) thinkingHistoryStore.record(search, engineNamesRef.current.get(search.engineId) ?? search.engineId, 'game');
+    setCandidateSearches(searches);
+  });
   const [isCandidatesVisible, setIsCandidatesVisible] = useState(() => localStorage.getItem('shogi-candidates-visible') !== 'false');
   useEffect(() => { localStorage.setItem('shogi-candidates-visible', String(isCandidatesVisible)); }, [isCandidatesVisible]);
   const handleToggleCandidates = useCallback(() => setIsCandidatesVisible(value => !value), []);
   const handleDismissCandidates = useCallback(() => setIsCandidatesVisible(false), []);
   const beginCandidateSearch = (engineId: string, rootSfen: string) => {
+    candidateDisplay.flush(); // Preserve the prior search before reusing a playing engine.
     const search = { engineId, searchId: crypto.randomUUID(), rootSfen, complete: false, lines: [] };
     candidateSearchRef.current.set(engineId, search);
     thinkingHistoryStore.record(search, engineNamesRef.current.get(engineId) ?? engineId, 'game');
@@ -516,6 +527,16 @@ const GamePage: React.FC<GamePageProps> = ({
 
   // Note: Initial AI move is now handled by the controller's newGame() method
 
+  const [workspaceVisibility, setWorkspaceVisibility] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('shogi-workspace-visibility') || 'null');
+      return { history: saved?.history !== false, clocks: saved?.clocks !== false };
+    } catch { return { history: true, clocks: true }; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('shogi-workspace-visibility', JSON.stringify(workspaceVisibility)); } catch { /* Keep session preferences. */ }
+  }, [workspaceVisibility]);
+  const [isometricView, setIsometricView] = useState(() => localStorage.getItem('shogi-isometric-view') === 'true');
   const [pieceLabelType, setPieceLabelType] = useState(localStorage.getItem('shogi-piece-label-type') || 'kanji');
   const [notation, setNotation] = useState(localStorage.getItem('shogi-notation') || 'kifu');
   const [showAttackedPieces, setShowAttackedPieces] = useState(localStorage.getItem('shogi-show-attacked-pieces') === 'true' || true);
@@ -1468,8 +1489,8 @@ const GamePage: React.FC<GamePageProps> = ({
       const updated = updateCandidateSearch(search, message);
       if (updated !== search) {
         candidateSearchRef.current.set(engineId, updated);
-        thinkingHistoryStore.record(updated, engineNamesRef.current.get(engineId) ?? engineId, 'game');
-        setCandidateSearches([...candidateSearchRef.current.values()]);
+        if (message.startsWith('bestmove')) candidateDisplay.flush();
+        else candidateDisplay.schedule();
       }
     }
     if (message.startsWith('info ')) {
@@ -1492,13 +1513,13 @@ const GamePage: React.FC<GamePageProps> = ({
       const withoutSamePly = current.filter(point => point.ply !== ply);
       return [...withoutSamePly, { ply, score, engineId }].sort((a, b) => a.ply - b.ply);
     });
-  }, [controller, player2EngineId]);
+  }, [controller, player2EngineId, candidateDisplay]);
 
   const handlePlayer1UsiMessage = useCallback((engineId: string, message: string) => {
     if (playingMessagesSuspended.current || playingGeneration !== playingGenerationRef.current) return;
     if (!acceptSearchMessage(engineId, message)) return;
     // Log all USI messages from engine
-    console.log(`[USI Engine ${engineId}] Received: ${message}`);
+    if (!message.startsWith('info ')) console.log(`[USI Engine ${engineId}] Received: ${message}`);
     captureEvaluationMessage(engineId, message);
     
     if (message.startsWith('bestmove')) {
@@ -1573,7 +1594,7 @@ const GamePage: React.FC<GamePageProps> = ({
     if (playingMessagesSuspended.current || playingGeneration !== playingGenerationRef.current) return;
     if (!acceptSearchMessage(engineId, message)) return;
     // Log all USI messages from engine
-    console.log(`[USI Engine ${engineId}] Received: ${message}`);
+    if (!message.startsWith('info ')) console.log(`[USI Engine ${engineId}] Received: ${message}`);
     captureEvaluationMessage(engineId, message);
     
     if (message.startsWith('bestmove')) {
@@ -1764,7 +1785,6 @@ const GamePage: React.FC<GamePageProps> = ({
   };
 
   const handleOpenGifExport = () => {
-    setIsCompactMenuOpen(false);
     setIsGifExportOpen(true);
   };
 
@@ -1881,7 +1901,6 @@ const GamePage: React.FC<GamePageProps> = ({
     setStudyImport({ ...branch, moves: [...branch.moves], comments: [...branch.comments] });
     setStudyImportError('');
     studyEnginesToStop.current = null;
-    setIsCompactMenuOpen(false);
     try { void getCurrentWindow().setFocus().catch(console.error); } catch { /* Browser preview has no native window. */ }
   };
   const loadStudyImport = async () => {
@@ -1980,7 +1999,7 @@ const GamePage: React.FC<GamePageProps> = ({
   });
 
   useGameMenuShortcuts({
-    menu: () => setIsCompactMenuOpen(open => !open),
+    menu: () => sidebarRef.current?.toggle(),
     exit: handleExitGame, newGame: handleNewGame,
     save: () => setIsSaveModalOpen(true), load: () => setIsLoadModalOpen(true),
     exportGif: handleOpenGifExport, settings: () => setIsSettingsOpen(true),
@@ -1991,6 +2010,65 @@ const GamePage: React.FC<GamePageProps> = ({
   if (!position) {
     return <div>Loading...</div>;
   }
+
+  const goteTray = (
+    <div className="compact-gote-captured">
+      <CapturedPieces captured={position.whiteHand as any} player={'player2'} onPieceClick={(pieceType) => handleCapturedPieceClick(pieceType, 'player2')} selectedCapturedPiece={selectedCapturedPiece} boardBackground={boardBackground} pieceThemeType={pieceLabelType as any} showTooltips={showPieceTooltips} highlightedPiece={getHighlightedPieceForPlayer('player2')} />
+    </div>
+  );
+
+  const senteTray = (
+    <div className="compact-sente-captured">
+      <CapturedPieces captured={position.blackHand as any} player={'player1'} onPieceClick={(pieceType) => handleCapturedPieceClick(pieceType, 'player1')} selectedCapturedPiece={selectedCapturedPiece} boardBackground={boardBackground} pieceThemeType={pieceLabelType as any} showTooltips={showPieceTooltips} highlightedPiece={getHighlightedPieceForPlayer('player1')} />
+    </div>
+  );
+
+  const boardSurface = (
+    <div className="compact-board-area" style={{ position: 'relative' }} ref={compactBoardRef}>
+    <Board
+      ref={boardComponentRef}
+      key={renderKey}
+      position={position}
+      onSquareClick={handleSquareClick}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragOver={handleDragOver}
+      selectedSquare={selectedSquare}
+      legalMoves={legalMoves}
+      lastMove={lastMove}
+      isSquareAttacked={showAttackedPieces ? (square) => controller.isSquareAttacked(square) : undefined}
+      isInCheck={isInCheck}
+      kingInCheckSquare={kingInCheckSquare}
+      attackingPieces={attackingPieces}
+      boardBackground={boardBackground}
+      pieceThemeType={pieceLabelType as any}
+      showPieceTooltips={showPieceTooltips}
+      notation={notation as 'western' | 'kifu' | 'usi' | 'csa'}
+      promotionTargetUsi={promotionMove?.to.usi}
+      thinkingMove={showEngineThinking ? (thinkingMovePlayer1 || thinkingMovePlayer2) : null}
+      promotionModalContent={promotionMove && boardComponentRef.current && <PromotionModal
+        onPromote={handlePromotion}
+        pieceType={promotionMove.pieceType}
+        player={promotionMove.player}
+        pieceThemeType={pieceLabelType}
+        modalWidth={PROMOTION_MODAL_WIDTH}
+        modalHeight={PROMOTION_MODAL_HEIGHT}
+        pieceSize={SQUARE_WIDTH}
+        destinationSquareUsi={promotionMove.destinationSquareUsi}
+        boardRef={boardComponentRef as React.RefObject<BoardRef>}
+        boardContainerRef={compactBoardRef}
+      />}
+    />
+    <RecommendationOverlay localCoordinates={isometricView}
+      recommendation={currentRecommendation}
+      boardRef={compactBoardRef}
+      boardComponentRef={boardComponentRef}
+      pieceThemeType={pieceLabelType as any}
+      currentPlayer={position.sfen.includes(' b ') ? 'black' : 'white'}
+      onHighlightCapturedPiece={handleHighlightCapturedPiece}
+    />
+            </div>
+  );
 
   const getTurnStatus = (side: 'sente' | 'gote') => {
     const isSente = side === 'sente';
@@ -2096,74 +2174,44 @@ const GamePage: React.FC<GamePageProps> = ({
         <div className="compact-layout">
           {/* Main content area */}
           <MovableGameGroup>
-            {/* Left side: Gote captured pieces and move log */}
+            {isometricView && <IsometricScene board={boardSurface} gote={goteTray} sente={senteTray} />}
+            {/* Trays remain attached to the board; controls use independent panels. */}
             <div className="compact-left-side">
-              <div className="compact-gote-captured">
-                <CapturedPieces captured={position.whiteHand as any} player={'player2'} onPieceClick={(pieceType) => handleCapturedPieceClick(pieceType, 'player2')} selectedCapturedPiece={selectedCapturedPiece} boardBackground={boardBackground} pieceThemeType={pieceLabelType as any} showTooltips={showPieceTooltips} highlightedPiece={getHighlightedPieceForPlayer('player2')} />
-              </div>
-              <div className="compact-move-log">
+              {!isometricView && goteTray}
+
+            </div>
+
+            {!isometricView && boardSurface}
+
+            {/* Sente tray */}
+            <div className="compact-right-side">
+              {!isometricView && senteTray}
+            </div>
+          </MovableGameGroup>
+        </div>
+        <GameWorkspacePanel id="history" title="Move History" visible={workspaceVisibility.history} onHide={() => setWorkspaceVisibility(current => ({ ...current, history: false }))}>
+              <div className="compact-move-log" style={{ height: '100%' }}>
                 <MoveLog 
                   moves={controller.getRecord().moves} 
                   notation={notation as 'western' | 'kifu' | 'usi' | 'csa'}
                   startColor={startColor}
                 />
               </div>
-            </div>
-
-            {/* Center: Board */}
-            <div className="compact-board-area" style={{ position: 'relative' }} ref={compactBoardRef}>
-              <Board 
-                ref={boardComponentRef}
-                key={renderKey} 
-                position={position} 
-                onSquareClick={handleSquareClick} 
-                onDragStart={handleDragStart}
-                onDragEnd={handleDragEnd}
-                onDragOver={handleDragOver}
-                selectedSquare={selectedSquare} 
-                legalMoves={legalMoves} 
-                lastMove={lastMove}
-                isSquareAttacked={showAttackedPieces ? (square) => controller.isSquareAttacked(square) : undefined}
-                isInCheck={isInCheck}
-                kingInCheckSquare={kingInCheckSquare}
-                attackingPieces={attackingPieces}
-                boardBackground={boardBackground}
-                pieceThemeType={pieceLabelType as any}
-                showPieceTooltips={showPieceTooltips}
-                notation={notation as 'western' | 'kifu' | 'usi' | 'csa'}
-                promotionTargetUsi={promotionMove?.to.usi}
-                thinkingMove={showEngineThinking ? (thinkingMovePlayer1 || thinkingMovePlayer2) : null}
-                promotionModalContent={promotionMove && boardComponentRef.current && <PromotionModal 
-                  onPromote={handlePromotion} 
-                  pieceType={promotionMove.pieceType}
-                  player={promotionMove.player}
-                  pieceThemeType={pieceLabelType}
-                  modalWidth={PROMOTION_MODAL_WIDTH}
-                  modalHeight={PROMOTION_MODAL_HEIGHT}
-                  pieceSize={SQUARE_WIDTH}
-                  destinationSquareUsi={promotionMove.destinationSquareUsi}
-                  boardRef={boardComponentRef as React.RefObject<BoardRef>}
-                  boardContainerRef={compactBoardRef}
-                />}
-              />
-              <RecommendationOverlay 
-                recommendation={currentRecommendation}
-                boardRef={compactBoardRef}
-                boardComponentRef={boardComponentRef}
-                pieceThemeType={pieceLabelType as any}
-                currentPlayer={position.sfen.includes(' b ') ? 'black' : 'white'}
-                onHighlightCapturedPiece={handleHighlightCapturedPiece}
-              />
-            </div>
-
-            {/* Right side: Menu and Sente captured pieces */}
-            <div className="compact-right-side">
-              <div className="compact-menu-area">
-                <button className="compact-menu-toggle" type="button" aria-label="Game menu" aria-keyshortcuts={gameMenuShortcut('menu').aria} title={`Open or close menu (${gameMenuShortcut('menu').label})`} aria-expanded={isCompactMenuOpen} aria-controls="compact-game-menu" onClick={() => setIsCompactMenuOpen(open => !open)}>
-                  <span aria-hidden="true">☰</span><span>Menu</span><kbd>{gameMenuShortcut('menu').label}</kbd>
-                </button>
-                {isCompactMenuOpen && <div className="compact-menu-popover" id="compact-game-menu">
-                  <GameControls
+        </GameWorkspacePanel>
+        <GameSidebar ref={sidebarRef}
+                  workspaceViews={[
+                    { id: 'history', label: 'Move History', visible: workspaceVisibility.history, onToggle: () => setWorkspaceVisibility(current => ({ ...current, history: !current.history })) },
+                    { id: 'clocks', label: 'Clocks', visible: workspaceVisibility.clocks, onToggle: () => setWorkspaceVisibility(current => ({ ...current, clocks: !current.clocks })) },
+                  ]}
+                  onResetLayout={() => {
+                    setWorkspaceVisibility({ history: true, clocks: true });
+                    window.dispatchEvent(new Event(GAME_LAYOUT_RESET));
+                  }}
+                  isometricView={isometricView}
+                  onToggleIsometricView={() => setIsometricView(value => {
+                    localStorage.setItem('shogi-isometric-view', String(!value));
+                    return !value;
+                  })}
                   secondaryAnalysisAvailable={availableEngines.some(engine => engine.enabled)}
                   secondaryUsiAvailable={!useTauriEngine || activeEngineIds.length > 0}
                   secondaryEngineViewsAvailable={useTauriEngine && activeEngineIds.length > 0}
@@ -2178,9 +2226,8 @@ const GamePage: React.FC<GamePageProps> = ({
                   recommendationsEnabled={recommendationsEnabled}
                   hasHumanPlayer={controller.hasHumanPlayer()}
                   onCycleBoardBackground={handleCycleBoardBackground}
-                  />
-                </div>}
-              </div>
+        />
+        <GameWorkspacePanel id="clocks" title="Clocks" visible={workspaceVisibility.clocks} onHide={() => setWorkspaceVisibility(current => ({ ...current, clocks: false }))}>
               <div className="compact-clock-area">
                 <div className="clock-row">
                   <span className="clock-label">
@@ -2199,12 +2246,8 @@ const GamePage: React.FC<GamePageProps> = ({
                   <Clock time={blackTime} isByoyomi={isByoyomiBlack} />
                 </div>
               </div>
-              <div className="compact-sente-captured">
-                <CapturedPieces captured={position.blackHand as any} player={'player1'} onPieceClick={(pieceType) => handleCapturedPieceClick(pieceType, 'player1')} selectedCapturedPiece={selectedCapturedPiece} boardBackground={boardBackground} pieceThemeType={pieceLabelType as any} showTooltips={showPieceTooltips} highlightedPiece={getHighlightedPieceForPlayer('player1')} />
-              </div>
-            </div>
-          </MovableGameGroup>
-        </div>
+
+        </GameWorkspacePanel>
         {studyImport && <StudyGameImportDialog branch={studyImport} currentGame={currentGameData}
           busy={studyImportBusy} error={studyImportError} onCancel={() => setStudyImport(null)} onLoad={() => void loadStudyImport()} />}
         {isSettingsOpen && <SettingsPanel 
