@@ -359,13 +359,13 @@ export function EngineOptionsModal({ isOpen, engine, onClose, onSave, tempOption
   // State to hold updated engine metadata after revalidation
   const [updatedEngineMetadata, setUpdatedEngineMetadata] = useState<EngineOption[] | null>(null);
   
-  // Build effective options list, injecting USI_Threads if engine didn't expose it in metadata
+  // Build effective options list, injecting USI_Threads if engine exposes no thread option of either name
   // Use updated metadata if available, otherwise use engine prop's metadata
   const effectiveOptions = useMemo(() => {
     const opts: EngineOption[] = updatedEngineMetadata 
       ? updatedEngineMetadata
       : (engine?.metadata?.options ? [...engine.metadata.options] : []);
-    const hasThreads = opts.some(o => o.name === 'USI_Threads');
+    const hasThreads = opts.some(o => /^(USI_)?Threads$/i.test(o.name));
     if (!hasThreads) {
       const cores = (typeof navigator !== 'undefined' && (navigator as any).hardwareConcurrency) ? String((navigator as any).hardwareConcurrency) : '2';
       opts.push({

@@ -113,7 +113,7 @@ describe('playing engine turn ownership', () => {
       await act(async () => { release(); });
       await waitFor(() => expect(goes()).toHaveLength(1), { timeout: 2500 });
       expect(goes()[0].engineId).toMatch(new RegExp(`^${expected}-`));
-      expect(commands().find(call => call.command.startsWith('position sfen'))?.command).toBe(`position sfen ${sfen}`);
+      expect(commands().find(call => call.command.startsWith('position '))?.command).toBe(sfen === InitialPositionSFEN.STANDARD ? 'position startpos' : `position sfen ${sfen}`);
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
       expect(goes()).toHaveLength(1);
       unmount();

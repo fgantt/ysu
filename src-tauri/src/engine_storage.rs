@@ -225,9 +225,23 @@ impl EngineStorage {
         Ok(())
     }
 
-    /// Get saved engine options
-    pub fn get_engine_options(&self, engine_id: &str) -> Option<&std::collections::HashMap<String, String>> {
-        self.get_engine(engine_id)?.saved_options.as_ref()
+    /// Get saved engine options, by config ID or by the ID of a running instance of it.
+    /// Games name their instances `<config id>-<time>-<random>`.
+    pub fn get_engine_options(
+        &self,
+        engine_id: &str,
+    ) -> Option<&std::collections::HashMap<String, String>> {
+        let engine = self.get_engine(engine_id).or_else(|| {
+            self.engines
+                .iter()
+                .filter(|e| {
+                    engine_id
+                        .strip_prefix(e.id.as_str())
+                        .is_some_and(|rest| rest.starts_with('-'))
+                })
+                .max_by_key(|e| e.id.len())
+        })?;
+        engine.saved_options.as_ref()
     }
 
     /// Clone an engine with a new display name
@@ -281,3 +295,54 @@ impl EngineStorage {
 
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn storage(ids: &[&str]) -> EngineStorage {
+        let mut storage = EngineStorage::default();
+        storage.engines = ids
+            .iter()
+            .map(|id| {
+                let mut engine =
+                    EngineConfig::new(id.to_string(), format!("/engines/{id}"), None, false);
+                engine.id = id.to_string();
+                engine.saved_options = Some(
+                    [("Owner".to_string(), id.to_string())]
+                        .into_iter()
+                        .collect(),
+                );
+                engine
+            })
+            .collect();
+        storage
+    }
+
+    fn owner(storage: &EngineStorage, id: &str) -> Option<String> {
+        storage
+            .get_engine_options(id)
+            .map(|options| options["Owner"].clone())
+    }
+
+    #[test]
+    fn saved_options_reach_a_running_instance() {
+        let storage = storage(&["6b2d2a23-421e", "other"]);
+        assert_eq!(
+            owner(&storage, "6b2d2a23-421e-1795371396703-shxtkm2").as_deref(),
+            Some("6b2d2a23-421e")
+        );
+        assert_eq!(owner(&storage, "other").as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn an_instance_takes_the_options_of_the_closest_config_only() {
+        let storage = storage(&["engine", "engine-two"]);
+        assert_eq!(
+            owner(&storage, "engine-two-123-abc").as_deref(),
+            Some("engine-two")
+        );
+        assert_eq!(owner(&storage, "engine-123-abc").as_deref(), Some("engine"));
+        assert_eq!(owner(&storage, "engines-123-abc"), None);
+    }
+}

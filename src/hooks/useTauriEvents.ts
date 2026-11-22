@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 
 interface UseTauriEventsOptions {
+  /** Milliseconds from `go` to `bestmove`, emitted by the backend just before the bestmove. */
+  onUsiSearchTime?: (engineId: string, elapsed: number) => void;
   onUsiMessage?: (engineId: string, message: string) => void;
   onUsiError?: (engineId: string, error: string) => void;
 }
@@ -18,6 +20,7 @@ export function useTauriEvents(
 ) {
   const callbacks = useRef(options);
   callbacks.current = options;
+  const hasSearchTimeHandler = Boolean(options.onUsiSearchTime);
   const hasMessageHandler = Boolean(options.onUsiMessage);
   const hasErrorHandler = Boolean(options.onUsiError);
 
@@ -30,7 +33,12 @@ export function useTauriEvents(
       else unlistenFunctions.push(unlisten);
     };
     const setupListeners = async () => {
-      if (hasMessageHandler) {
+      if (hasSearchTimeHandler) {
+        retain(await listen<number>(`usi-search-time::${engineId}`, event => {
+          if (!disposed) callbacks.current.onUsiSearchTime?.(engineId, event.payload);
+        }));
+      }
+      if (!disposed && hasMessageHandler) {
         retain(await listen<string>(`usi-message::${engineId}`, event => {
           if (!disposed) callbacks.current.onUsiMessage?.(engineId, event.payload);
         }));
@@ -46,7 +54,7 @@ export function useTauriEvents(
       disposed = true;
       unlistenFunctions.forEach(unlisten => unlisten());
     };
-  }, [engineId, hasMessageHandler, hasErrorHandler]);
+  }, [engineId, hasSearchTimeHandler, hasMessageHandler, hasErrorHandler]);
 }
 
 /**

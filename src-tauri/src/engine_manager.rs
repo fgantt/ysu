@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
@@ -35,6 +35,28 @@ pub struct EngineInstance {
     #[allow(dead_code)]
     command_tx: mpsc::Sender<String>,
     stop_tx: mpsc::Sender<()>,
+    search_timer: SearchTimer,
+}
+
+/// Times each search here, from `go` to `bestmove`: in the webview both ends wait behind rendering.
+#[derive(Debug, Default)]
+struct SearchTimer {
+    started: Option<Instant>,
+}
+
+impl SearchTimer {
+    fn command_sent(&mut self, command: &str, now: Instant) {
+        if command.split_whitespace().next() == Some("go") {
+            self.started = Some(now);
+        }
+    }
+
+    /// Milliseconds since the `go` this bestmove answers, if there was one.
+    fn bestmove_received(&mut self, now: Instant) -> Option<u64> {
+        self.started
+            .take()
+            .map(|started| now.duration_since(started).as_millis() as u64)
+    }
 }
 
 impl EngineInstance {
@@ -52,12 +74,14 @@ impl EngineInstance {
             stdin: None,
             command_tx,
             stop_tx,
+            search_timer: SearchTimer::default(),
         }
     }
 
     /// Send a USI command to the engine
     pub async fn send_command(&mut self, command: &str) -> Result<()> {
         if let Some(stdin) = &mut self.stdin {
+            self.search_timer.command_sent(command, Instant::now());
             stdin.write_all(command.as_bytes()).await?;
             stdin.write_all(b"\n").await?;
             stdin.flush().await?;
@@ -201,6 +225,7 @@ impl EngineManager {
 
             let mut line_count = 0;
             while let Ok(Some(line)) = lines.next_line().await {
+                let received = Instant::now();
                 line_count += 1;
                 log::debug!("Engine {} output: {}", engine_id, line);
 
@@ -217,8 +242,19 @@ impl EngineManager {
                     }
                 } else if line.starts_with("bestmove") {
                     log::info!("Engine {} responded with bestmove: {}", engine_id, line);
+                    let mut elapsed = None;
                     if let Some(engine) = engines.read().await.get(&engine_id) {
-                        engine.lock().await.status = EngineStatus::Ready;
+                        let mut engine = engine.lock().await;
+                        engine.status = EngineStatus::Ready;
+                        elapsed = engine.search_timer.bestmove_received(received);
+                    }
+                    if let Some(elapsed) = elapsed {
+                        // Ahead of the bestmove itself, which the clock judges by this.
+                        if let Err(e) =
+                            app_handle.emit(&format!("usi-search-time::{}", engine_id), elapsed)
+                        {
+                            log::error!("Failed to emit search time event: {}", e);
+                        }
                     }
                 } else if line.starts_with("id ") {
                     log::debug!("Engine {} identification: {}", engine_id, line);
@@ -526,3 +562,21 @@ impl EngineManager {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_a_search_from_go_to_bestmove() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut timer = SearchTimer::default();
+        timer.command_sent("position startpos moves 7g7f", at(0));
+        assert_eq!(timer.bestmove_received(at(10)), None);
+        timer.command_sent("go btime 1000 wtime 1000 byoyomi 100", at(100));
+        timer.command_sent("stop", at(300));
+        assert_eq!(timer.bestmove_received(at(450)), Some(350));
+        assert_eq!(timer.bestmove_received(at(500)), None);
+    }
+}

@@ -116,6 +116,17 @@ const StartGameModal: React.FC<StartGameModalProps> = ({ isOpen, onClose, onStar
     }
   };
 
+  // Options belong to an engine, so choosing another one drops them.
+  const selectPlayer1Engine = (engineId: string | null) => {
+    if (engineId !== player1EngineId) setPlayer1TempOptions(null);
+    setPlayer1EngineId(engineId);
+  };
+
+  const selectPlayer2Engine = (engineId: string | null) => {
+    if (engineId !== player2EngineId) setPlayer2TempOptions(null);
+    setPlayer2EngineId(engineId);
+  };
+
   const handleCloseOptions = () => {
     setOptionsModalOpen(false);
     setOptionsModalPlayer(null);
@@ -270,7 +281,7 @@ const StartGameModal: React.FC<StartGameModalProps> = ({ isOpen, onClose, onStar
                 <>
                   <EngineSelector
                     selectedEngineId={player1EngineId}
-                    onEngineSelect={setPlayer1EngineId}
+                    onEngineSelect={selectPlayer1Engine}
                     label="AI Engine:"
                   />
                   {player1EngineId && (
@@ -303,7 +314,7 @@ const StartGameModal: React.FC<StartGameModalProps> = ({ isOpen, onClose, onStar
                 <>
                   <EngineSelector
                     selectedEngineId={player2EngineId}
-                    onEngineSelect={setPlayer2EngineId}
+                    onEngineSelect={selectPlayer2Engine}
                     label="AI Engine:"
                   />
                   {player2EngineId && (

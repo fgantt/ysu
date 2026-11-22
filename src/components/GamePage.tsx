@@ -42,6 +42,7 @@ import { sendUsiCommand, parseBestMove, parseEngineInfo } from '../utils/tauriEn
 import { invoke } from '@tauri-apps/api/core';
 import type { CommandResponse, EngineConfig } from '../types/engine';
 import { useCoalescedCallback } from '../hooks/useCoalescedCallback';
+import { useGameClock } from '../hooks/useGameClock';
 import { useTauriEvents } from '../hooks/useTauriEvents';
 import './GamePage.css';
 
@@ -198,11 +199,6 @@ const GamePage: React.FC<GamePageProps> = ({
   const [kingInCheckSquare, setKingInCheckSquare] = useState<Square | null>(null);
   const [attackingPieces, setAttackingPieces] = useState<Square[]>([]);
   const [startColor, setStartColor] = useState<'black' | 'white'>('black');
-  const [blackTime, setBlackTime] = useState(0);
-  const [whiteTime, setWhiteTime] = useState(0);
-  const [byoyomi, setByoyomi] = useState(0);
-  const [isByoyomiBlack, setIsByoyomiBlack] = useState(false);
-  const [isByoyomiWhite, setIsByoyomiWhite] = useState(false);
   const [moves, setMoves] = useState<any[]>([]);
   const clockSnapshotsRef = useRef<NonNullable<GameData['clockSnapshots']>>([]);
   const lastClockSnapshotPlyRef = useRef(0);
@@ -210,6 +206,22 @@ const GamePage: React.FC<GamePageProps> = ({
   // Player type state (used for UI display and controller communication)
   const [player1Type, setPlayer1Type] = useState<'human' | 'ai'>('human');
   const [player2Type, setPlayer2Type] = useState<'human' | 'ai'>('ai');
+
+  const {
+    blackTime, whiteTime, byoyomi, isByoyomiBlack, isByoyomiWhite,
+    reset: resetClock, goCommand, startTurn, recordSearchTime, engineAnswered,
+  } = useGameClock({
+    controller, player1Type, player2Type, gameOver: Boolean(winner),
+    onTimeout: loser => {
+      if (liveTurnRef.current.winner) return;
+      const timeoutWinner = loser === 'black' ? 'player2' : 'player1';
+      // Before the next render, so that a late bestmove cannot be played.
+      liveTurnRef.current.winner = timeoutWinner;
+      setWinnerState(timeoutWinner);
+      setEndgameType('timeout');
+      setEndgameDetails(loser === 'black' ? 'Black ran out of time' : 'White ran out of time');
+    },
+  });
   
   // Recommendation state
   const [recommendationsEnabled, setRecommendationsEnabled] = useState(false);
@@ -368,6 +380,8 @@ const GamePage: React.FC<GamePageProps> = ({
         initialSfen: stateInitialSfen,
         player1EngineId: statePlayer1EngineId,
         player2EngineId: statePlayer2EngineId,
+        player1TempOptions: statePlayer1TempOptions,
+        player2TempOptions: statePlayer2TempOptions,
         recommendationEngineId: stateRecommendationEngineId,
         recommendationEngineOptions: stateRecommendationEngineOptions
       } = location.state as any;
@@ -394,9 +408,7 @@ const GamePage: React.FC<GamePageProps> = ({
         const minutesPerSide = stateMinutesPerSide || 30;
         const byoyomiInSeconds = stateByoyomiInSeconds || 10;
         controller.setTimeControls(minutesPerSide * 60 * 1000, minutesPerSide * 60 * 1000, byoyomiInSeconds * 1000);
-        setBlackTime(minutesPerSide * 60 * 1000);
-        setWhiteTime(minutesPerSide * 60 * 1000);
-        setByoyomi(byoyomiInSeconds * 1000);
+        resetClock(minutesPerSide * 60 * 1000, byoyomiInSeconds * 1000);
         clockSnapshotsRef.current = [{
           blackTime: minutesPerSide * 60 * 1000,
           whiteTime: minutesPerSide * 60 * 1000,
@@ -481,6 +493,8 @@ const GamePage: React.FC<GamePageProps> = ({
                 player2Type,
                 player1EngineId: engine1,
                 player2EngineId: engine2,
+                player1TempOptions: statePlayer1TempOptions,
+                player2TempOptions: statePlayer2TempOptions,
                 minutesPerSide,
                 byoyomiInSeconds,
                 useTauriEngine: true,
@@ -688,102 +702,6 @@ const GamePage: React.FC<GamePageProps> = ({
 
     loadAssets();
   }, []);
-
-  // Timer for clock counting - only start after first move
-  useEffect(() => {
-    if (!position || winner) return;
-
-    // Don't start the clock until after the first move is made
-    // Use the same filtering logic as MoveLog component to check for actual moves
-    const actualMoves = moves.filter(move => {
-      if ('move' in move && typeof move.move === 'object' && 'type' in move.move) {
-        // This is a special move, check if it's the START type
-        return move.move.type !== 'start';
-      }
-      return true; // Keep regular moves
-    });
-    
-    if (actualMoves.length === 0) {
-      return () => {}; // Return empty cleanup function
-    }
-
-    // Only create timer when moves exist
-    const timer = setInterval(() => {
-      const isBlackTurn = position.sfen.includes(' b ');
-
-      if (isBlackTurn) {
-        // Black's turn - count down black's time
-        if (blackTime > 0) {
-          setBlackTime(prev => prev - 1000);
-        } else if (!isByoyomiBlack) {
-          // Enter byoyomi when main time runs out
-          setIsByoyomiBlack(true);
-          setBlackTime(byoyomi);
-        } else {
-          // In byoyomi, count down the byoyomi time
-          setBlackTime(prev => {
-            const newTime = Math.max(0, prev - 1000);
-            if (newTime === 0 && !winner) {
-              // Black ran out of byoyomi time - they lose
-              setWinnerState('player2'); // White wins
-              setEndgameType('timeout');
-              setEndgameDetails('Black ran out of time');
-            }
-            return newTime;
-          });
-        }
-      } else {
-        // White's turn - count down white's time
-        if (whiteTime > 0) {
-          setWhiteTime(prev => prev - 1000);
-        } else if (!isByoyomiWhite) {
-          // Enter byoyomi when main time runs out
-          setIsByoyomiWhite(true);
-          setWhiteTime(byoyomi);
-        } else {
-          // In byoyomi, count down the byoyomi time
-          setWhiteTime(prev => {
-            const newTime = Math.max(0, prev - 1000);
-            if (newTime === 0 && !winner) {
-              // White ran out of byoyomi time - they lose
-              setWinnerState('player1'); // Black wins
-              setEndgameType('timeout');
-              setEndgameDetails('White ran out of time');
-            }
-            return newTime;
-          });
-        }
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [position, controller, moves, blackTime, whiteTime, isByoyomiBlack, isByoyomiWhite, byoyomi, winner]); // Added all dependencies
-
-  // Reset byoyomi timer when a move is made
-  useEffect(() => {
-    const actualMoves = moves.filter(move => {
-      if ('move' in move && typeof move.move === 'object' && 'type' in move.move) {
-        return move.move.type !== 'start';
-      }
-      return true;
-    });
-
-    if (actualMoves.length > 0) {
-      const isBlackTurn = position?.sfen.includes(' b ');
-      
-      if (isBlackTurn) {
-        // It's black's turn, so white just made a move - reset white's byoyomi if they were in it
-        if (isByoyomiWhite) {
-          setWhiteTime(byoyomi);
-        }
-      } else {
-        // It's white's turn, so black just made a move - reset black's byoyomi if they were in it
-        if (isByoyomiBlack) {
-          setBlackTime(byoyomi);
-        }
-      }
-    }
-  }, [moves, position, isByoyomiBlack, isByoyomiWhite, byoyomi]);
 
   // Capture one clock state per ply for optional playback in exported GIFs.
   // Depending only on the move record avoids recording every timer tick.
@@ -1299,11 +1217,7 @@ const GamePage: React.FC<GamePageProps> = ({
     // Player types already set above based on mode
     controller.setAILevels(5, 5);
     controller.setTimeControls(settings.minutesPerSide * 60 * 1000, settings.minutesPerSide * 60 * 1000, settings.byoyomiInSeconds * 1000);
-    setBlackTime(settings.minutesPerSide * 60 * 1000);
-    setWhiteTime(settings.minutesPerSide * 60 * 1000);
-    setByoyomi(settings.byoyomiInSeconds * 1000);
-    setIsByoyomiBlack(false);
-    setIsByoyomiWhite(false);
+    resetClock(settings.minutesPerSide * 60 * 1000, settings.byoyomiInSeconds * 1000);
     clockSnapshotsRef.current = [{
       blackTime: settings.minutesPerSide * 60 * 1000,
       whiteTime: settings.minutesPerSide * 60 * 1000,
@@ -1388,7 +1302,7 @@ const GamePage: React.FC<GamePageProps> = ({
             engineId: runtimeId,
             name: engine.name,
             path: engine.path,
-            tempOptions: settings.player1TempOptions || null,
+            tempOptions: (settings.player1Type === 'ai' && settings.player1TempOptions) || null,
           });
           console.log('[initializeTauriEngines] Player 1 spawn result:', spawnResult);
           
@@ -1438,7 +1352,7 @@ const GamePage: React.FC<GamePageProps> = ({
             engineId: runtimeId,
             name: engine.name,
             path: engine.path,
-            tempOptions: settings.player2TempOptions || null,
+            tempOptions: (settings.player2Type === 'ai' && settings.player2TempOptions) || null,
           });
           console.log('[initializeTauriEngines] Player 2 spawn result:', spawnResult);
           
@@ -1527,6 +1441,7 @@ const GamePage: React.FC<GamePageProps> = ({
       
       // Clear thinking move when bestmove is received
       setThinkingMovePlayer1(null);
+      if (!engineAnswered(engineId)) return; // Lost on time.
       
       // Only apply moves if it's an AI player's turn
       const isBlackTurn = controller.getPosition().sfen.split(' ')[1] === 'b';
@@ -1585,6 +1500,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
   // Listen to Tauri engine events
   useTauriEvents(useTauriEngine && activeEngineIds.length > 0 ? activeEngineIds[0] : null, {
+    onUsiSearchTime: recordSearchTime,
     onUsiMessage: handlePlayer1UsiMessage,
     onUsiError: handlePlayer1UsiError,
   });
@@ -1602,6 +1518,7 @@ const GamePage: React.FC<GamePageProps> = ({
       
       // Clear thinking move when bestmove is received
       setThinkingMovePlayer2(null);
+      if (!engineAnswered(engineId)) return; // Lost on time.
       
       // Only apply moves if it's an AI player's turn
       const isBlackTurn = controller.getPosition().sfen.split(' ')[1] === 'b';
@@ -1660,6 +1577,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
   // Listen to second engine if both players are AI
   useTauriEvents(useTauriEngine && activeEngineIds.length > 1 ? activeEngineIds[1] : null, {
+    onUsiSearchTime: recordSearchTime,
     onUsiMessage: handlePlayer2UsiMessage,
     onUsiError: handlePlayer2UsiError,
   });
@@ -1668,6 +1586,8 @@ const GamePage: React.FC<GamePageProps> = ({
   const requestTurnSearch = async (engineId: string, kind: 'move' | 'recommendation') => {
     const search = { engineId, rootSfen: controller.getPosition().sfen,
       generation: playingGenerationRef.current, kind, cancelled: false };
+    // The moves up to here, not only the position: engines need them to see repetitions.
+    const positionCommand = controller.getRecord().getUSI();
     if (!searchStillOwnsTurn(search)) return;
     const previous = turnSearchRef.current;
     if (previous) {
@@ -1680,16 +1600,15 @@ const GamePage: React.FC<GamePageProps> = ({
     }
     turnSearchRef.current = search;
     try {
-      const positioned = await sendUsiCommand(engineId, `position sfen ${search.rootSfen}`);
+      const positioned = await sendUsiCommand(engineId, positionCommand);
       if (!positioned.success) throw new Error(positioned.error ?? 'Engine rejected the position');
       if (turnSearchRef.current !== search || !searchStillOwnsTurn(search)) {
         if (turnSearchRef.current === search) turnSearchRef.current = null;
         return;
       }
       beginCandidateSearch(engineId, search.rootSfen);
-      const go = kind === 'move'
-        ? `go btime ${blackTime} wtime ${whiteTime} byoyomi ${byoyomi}`
-        : 'go movetime 5000';
+      const go = kind === 'move' ? goCommand() : 'go movetime 5000';
+      if (kind === 'move') startTurn(engineId);
       const started = await sendUsiCommand(engineId, go);
       if (!started.success) throw new Error(started.error ?? 'Engine failed to start searching');
     } catch (error) {
@@ -1939,8 +1858,7 @@ const GamePage: React.FC<GamePageProps> = ({
       setSelectedSquare(null); setSelectedCapturedPiece(null); setLegalMoves([]);
       setCurrentRecommendation(null); setHighlightedCapturedPiece(null);
       setWinner(null); setIsGameOverDialogDismissed(false);
-      setBlackTime(30 * 60 * 1000); setWhiteTime(30 * 60 * 1000); setByoyomi(10 * 1000);
-      setIsByoyomiBlack(false); setIsByoyomiWhite(false);
+      resetClock(30 * 60 * 1000, 10 * 1000);
       setStartColor(studyImport.rootSfen.split(' ')[1] === 'w' ? 'white' : 'black');
       gameInitializedRef.current = true;
       gameStartedAtRef.current = new Date().toISOString();
