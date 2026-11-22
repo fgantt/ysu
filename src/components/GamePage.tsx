@@ -36,7 +36,7 @@ import Clock from './Clock';
 import { getAvailablePieceThemes, AVAILABLE_PIECE_THEMES } from '../utils/pieceThemes';
 import { GameSettings } from '../types';
 import { loadWallpaperImages, loadBoardImages } from '../utils/imageLoader';
-import { GameFormat, GameData, generateGame, detectFormat, parseGame } from '../utils/gameFormats';
+import { GameFormat, GameData, gameResult, generateGame, detectFormat, parseGame } from '../utils/gameFormats';
 import { playPieceMoveSound, playCheckmateSound, playDrawSound, setSoundsEnabled, setVolume } from '../utils/audio';
 import { sendUsiCommand, parseBestMove, parseEngineInfo } from '../utils/tauriEngine';
 import { invoke } from '@tauri-apps/api/core';
@@ -1798,7 +1798,7 @@ const GamePage: React.FC<GamePageProps> = ({
         date: gameStartedAtRef.current,
         player1Name: playerName(true),
         player2Name: playerName(false),
-        result: 'ongoing',
+        result: gameResult(winner),
         comments: record.moves.map(node => node.comment),
       },
       appearance: {
@@ -1810,7 +1810,7 @@ const GamePage: React.FC<GamePageProps> = ({
         ? [...clockSnapshotsRef.current]
         : undefined,
     };
-  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames]);
+  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner]);
 
   const prepareStudyImport = (branch: StudyGameBranch) => {
     setStudyImport({ ...branch, moves: [...branch.moves], comments: [...branch.comments] });

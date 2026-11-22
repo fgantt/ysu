@@ -15,6 +15,8 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({ suc
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(), emit: vi.fn(), emitTo: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: { getByLabel: vi.fn().mockResolvedValue(null) } }));
+const saved = vi.hoisted(() => ({ game: null as null | { metadata: { result?: string } } }));
+vi.mock('./SaveGameModal', () => ({ default: (props: { gameData: typeof saved.game }) => { saved.game = props.gameData; return null; } }));
 vi.mock('../utils/audio', () => ({ playPieceMoveSound: vi.fn(), playCheckmateSound: vi.fn(), playDrawSound: vi.fn(), setSoundsEnabled: vi.fn(), setVolume: vi.fn() }));
 
 const handicap = 'lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1';
@@ -164,6 +166,15 @@ describe('game clock', () => {
     answer('7g7f', 72000);
     expect(await findByText('Gote (Player 2) wins on time.')).toBeTruthy();
     expect(controller.getRecord().current.ply).toBe(0);
+  });
+
+  it('records the result in the saved game', async () => {
+    const { findByText } = await mountGame({ minutesPerSide: 1 });
+    await waitForGo(1);
+    expect(saved.game?.metadata.result).toBe('ongoing');
+    answer('7g7f', 72000);
+    await findByText('Gote (Player 2) wins on time.');
+    expect(saved.game?.metadata.result).toBe('0-1');
   });
 
   it('forfeits an engine that never answers', async () => {

@@ -294,6 +294,14 @@ function usiToKifMove(usiMove: string, moveNumber: number): string {
 /**
  * Generate CSA format from game data
  */
+/** A record's result from the game's winner. Player 1 plays Black (sente). */
+export function gameResult(winner: 'player1' | 'player2' | 'draw' | null): NonNullable<GameMetadata['result']> {
+  if (winner === 'player1') return '1-0';
+  if (winner === 'player2') return '0-1';
+  if (winner === 'draw') return '1/2-1/2';
+  return 'ongoing';
+}
+
 export function generateCSA(gameData: GameData): string {
   const { position, moves, metadata } = gameData;
   
