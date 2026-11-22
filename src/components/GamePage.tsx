@@ -1,7 +1,7 @@
 import { StudyGameImportDialog } from './StudyGameImportDialog';
 import { createStudyGameRecord, type StudyGameBranch } from '../utils/studyGame';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { backgroundImageUrl } from '../data/backgroundArtwork';
+import { applyWallpaper, getInitialWallpaper, selectWallpaper } from '../utils/wallpaper';
 import { thinkingHistoryStore } from '../utils/thinkingHistory';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { SECONDARY_VIEW_OPEN_EVENT, SECONDARY_VIEW_TOGGLE_EVENT, toggleSecondaryView, useSecondaryViewShortcuts, type SecondaryView } from './SecondaryViewMenu';
@@ -685,11 +685,13 @@ const GamePage: React.FC<GamePageProps> = ({
         // Keep the initial state with legacy themes if loading fails
       }
 
-      // Set random wallpaper and board background if not already set
+      // Restore the wallpaper preference; choose a board only if none was saved.
       if (!wallpaper) {
-        const randomWallpaper = finalWallpaperPaths[Math.floor(Math.random() * finalWallpaperPaths.length)];
-        setWallpaper(randomWallpaper);
-        localStorage.setItem('shogi-wallpaper', randomWallpaper);
+        const initialWallpaper = getInitialWallpaper(finalWallpaperPaths);
+        if (initialWallpaper) {
+          setWallpaper(initialWallpaper);
+          selectWallpaper(initialWallpaper);
+        }
       }
       
       if (!boardBackground) {
@@ -735,11 +737,7 @@ const GamePage: React.FC<GamePageProps> = ({
   // Apply wallpaper to document body when wallpaper changes
   useEffect(() => {
     if (wallpaper) {
-      document.body.style.backgroundImage = `url('${backgroundImageUrl(wallpaper)}')`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundRepeat = 'no-repeat';
-      document.body.style.backgroundPosition = 'center center';
-      document.body.style.backgroundAttachment = 'fixed';
+      applyWallpaper(wallpaper);
     }
   }, [wallpaper]);
 
@@ -1448,7 +1446,9 @@ const GamePage: React.FC<GamePageProps> = ({
       const live = liveTurnRef.current;
       const isAITurn = isBlackTurn ? live.player1Type === 'ai' : live.player2Type === 'ai';
       
-      if (move && move !== 'resign' && isAITurn) {
+      if (move === 'resign' && isAITurn) {
+        controller.resign();
+      } else if (move && move !== 'resign' && isAITurn) {
         // Log position state before applying move for debugging
         console.log('[Tauri Event] Applying AI move:', move);
         console.log('[Tauri Event] Current position SFEN:', position?.sfen);
@@ -1525,7 +1525,9 @@ const GamePage: React.FC<GamePageProps> = ({
       const live = liveTurnRef.current;
       const isAITurn = isBlackTurn ? live.player1Type === 'ai' : live.player2Type === 'ai';
       
-      if (move && move !== 'resign' && isAITurn) {
+      if (move === 'resign' && isAITurn) {
+        controller.resign();
+      } else if (move && move !== 'resign' && isAITurn) {
         // Log position state before applying move for debugging
         console.log('[Tauri Event] Applying AI move (Player 2):', move);
         console.log('[Tauri Event] Current position SFEN:', position?.sfen);
@@ -1672,13 +1674,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
   const handleWallpaperChange = (value: string) => {
     setWallpaper(value);
-    localStorage.setItem('shogi-wallpaper', value);
-    // Apply wallpaper to document body immediately
-    document.body.style.backgroundImage = `url('${value}')`;
-    document.body.style.backgroundSize = 'cover';
-    document.body.style.backgroundRepeat = 'no-repeat';
-    document.body.style.backgroundPosition = 'center center';
-    document.body.style.backgroundAttachment = 'fixed';
+    selectWallpaper(value);
   };
 
   const handleCyclePieceTheme = () => {

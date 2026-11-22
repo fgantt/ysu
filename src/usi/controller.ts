@@ -290,6 +290,15 @@ export class ShogiController extends EventEmitter {
     return isAttacked;
   }
 
+  public resign(): void {
+    if (this.gameOver) return;
+    const winner = this.record.position.color === Color.BLACK ? 'player2' : 'player1';
+    this.gameOver = true;
+    this.currentRecommendation = null;
+    this.stopAllEngines();
+    this.emit('gameOver', { winner, position: this.record.position, endgameType: 'resignation' });
+  }
+
   public handleUserMove(usiMove: string): boolean {
     console.log('handleUserMove called with:', usiMove);
     const moveResult = this.applyMove(usiMove);

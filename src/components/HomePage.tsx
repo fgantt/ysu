@@ -4,6 +4,7 @@ import SettingsPanel from './SettingsPanel';
 import StartGameModal from './StartGameModal';
 import { GameSettings } from '../types';
 import { loadWallpaperImages, loadBoardImages } from '../utils/imageLoader';
+import { getInitialWallpaper, selectWallpaper } from '../utils/wallpaper';
 import { setSoundsEnabled, setVolume } from '../utils/audio';
 import './HomePage.css';
 
@@ -15,7 +16,7 @@ const HomePage: React.FC = () => {
   const [notation, setNotation] = useState<'western' | 'kifu' | 'usi' | 'csa'>((localStorage.getItem('shogi-notation') as any) || 'kifu');
   const [wallpaperList, setWallpaperList] = useState<string[]>([]);
   const [boardBackgroundList, setBoardBackgroundList] = useState<string[]>([]);
-  const [currentWallpaper, setCurrentWallpaper] = useState<string>('');
+  const [currentWallpaper, setCurrentWallpaper] = useState<string>(() => localStorage.getItem('shogi-wallpaper') || '');
   const [currentBoardBackground, setCurrentBoardBackground] = useState<string>('');
   const [showAttackedPieces, setShowAttackedPieces] = useState<boolean>(localStorage.getItem('shogi-show-attacked-pieces') === 'true' || true);
   const [showPieceTooltips, setShowPieceTooltips] = useState<boolean>(localStorage.getItem('shogi-show-piece-tooltips') === 'true' || false);
@@ -88,15 +89,7 @@ const HomePage: React.FC = () => {
         setBoardBackgroundList(finalBoardPaths);
       }
 
-      // Set current wallpaper to match the one set by App.jsx
-      const currentBodyBackground = document.body.style.backgroundImage;
-      if (currentBodyBackground && currentBodyBackground !== 'none') {
-        // Extract the URL from the background-image style
-        const urlMatch = currentBodyBackground.match(/url\(['"]?([^'"]+)['"]?\)/);
-        if (urlMatch) {
-          setCurrentWallpaper(urlMatch[1]);
-        }
-      }
+      setCurrentWallpaper(getInitialWallpaper(finalWallpaperPaths) || '');
 
       // Set random board background if not already set
       if (finalBoardPaths.length > 0 && !currentBoardBackground) {
@@ -147,11 +140,7 @@ const HomePage: React.FC = () => {
 
   const handleSelectWallpaper = (wallpaper: string) => {
     setCurrentWallpaper(wallpaper);
-    document.body.style.backgroundImage = `url('${wallpaper}')`;
-    document.body.style.backgroundSize = 'cover';
-    document.body.style.backgroundRepeat = 'no-repeat';
-    document.body.style.backgroundPosition = 'center center';
-    document.body.style.backgroundAttachment = 'fixed';
+    selectWallpaper(wallpaper);
   };
 
   const handlePieceThemeChange = (theme: string) => {

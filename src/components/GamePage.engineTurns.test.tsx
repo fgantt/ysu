@@ -124,7 +124,8 @@ describe('playing engine turn ownership', () => {
     await waitFor(() => expect(goes()).toHaveLength(1), { timeout: 2500 });
     const white = goes()[0].engineId;
     const black = vi.mocked(invoke).mock.calls.find(([command, args]) => command === 'spawn_engine' && String((args as { engineId: string }).engineId).startsWith('black-config'))![1] as { engineId: string };
-    reply(black.engineId, 'bestmove 3c3d');
+    reply(black.engineId, 'bestmove resign');
+    expect(controller.getSessionSettings().gameOver).toBe(false);
     expect(move).not.toHaveBeenCalled();
     reply(white, 'bestmove 3c3d');
     expect(move).toHaveBeenCalledTimes(1);
@@ -138,6 +139,25 @@ describe('playing engine turn ownership', () => {
     reply(black.engineId, 'bestmove 7g7f');
     expect(move).toHaveBeenCalledTimes(2);
     expect(controller.getPosition().sfen).toContain(' w ');
+  });
+
+  it.each([
+    [InitialPositionSFEN.STANDARD, 'Sente (Player 1)', 'Gote (Player 2)'],
+    [rookHandicap, 'Gote (Player 2)', 'Sente (Player 1)'],
+  ])('ends the game when the active engine resigns from %s', async (sfen, loser, winner) => {
+    const { controller, move, getByText } = await mountGame(sfen);
+    const gameOver = vi.fn();
+    controller.on('gameOver', gameOver);
+    await waitFor(() => expect(goes()).toHaveLength(1), { timeout: 2500 });
+    const engineId = goes()[0].engineId;
+    reply(engineId, 'bestmove resign');
+    expect(getByText(`${loser} has resigned. ${winner} wins!`)).toBeTruthy();
+    expect(controller.getSessionSettings().gameOver).toBe(true);
+    expect(move).not.toHaveBeenCalled();
+    reply(engineId, 'bestmove resign');
+    expect(gameOver).toHaveBeenCalledTimes(1);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+    expect(goes()).toHaveLength(1);
   });
 
   it('cancels a queued request if the turn changes before its delay expires', async () => {
@@ -158,7 +178,8 @@ describe('playing engine turn ownership', () => {
     await waitFor(() => expect(commands()).toContainEqual({ engineId: white, command: 'stop' }));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
     expect(goes()).toHaveLength(1);
-    reply(white, 'bestmove 7g7f');
+    reply(white, 'bestmove resign');
+    expect(controller.getSessionSettings().gameOver).toBe(false);
     expect(move).not.toHaveBeenCalled();
     await waitFor(() => expect(goes()).toHaveLength(2), { timeout: 2000 });
     expect(goes()[1].engineId).toMatch(/^black-config-/);

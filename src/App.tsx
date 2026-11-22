@@ -20,7 +20,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { PhysicalSize } from '@tauri-apps/api/dpi';
 import { loadUsiMonitorState, saveUsiMonitorState, loadWindowSize, saveWindowSize } from './utils/persistence';
-import { getFallbackWallpaperImages, loadWallpaperImages } from './utils/imageLoader';
+import { restoreWallpaper } from './utils/wallpaper';
 import { useDynamicTheme } from './hooks/useDynamicTheme';
 
 // --- Singleton ShogiController ---
@@ -137,31 +137,12 @@ function App() {
       });
     }
 
-    // Initialize default wallpaper for all routes
-    const initializeDefaultWallpaper = async () => {
-      const wallpapers = await loadWallpaperImages();
-      const wallpaperPaths = wallpapers.length > 0 ? wallpapers : getFallbackWallpaperImages();
-
-      if (wallpaperPaths.length === 0) {
-        return;
-      }
-
-      // Set photo1.jpg as the default wallpaper when available
-      const defaultWallpaper = '/wallpapers/photo1.jpg';
-      const initialWallpaper = wallpaperPaths.includes(defaultWallpaper)
-        ? defaultWallpaper
-        : wallpaperPaths[0];
-
-      document.body.style.backgroundImage = `url('${initialWallpaper}')`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundRepeat = 'no-repeat';
-      document.body.style.backgroundPosition = 'center center';
-      document.body.style.backgroundAttachment = 'fixed';
-    };
-    
-    initializeDefaultWallpaper();
+    // Restore the user's choice before loading a default for first-time users.
+    let wallpaperCancelled = false;
+    void restoreWallpaper(() => wallpaperCancelled);
 
     return () => {
+      wallpaperCancelled = true;
       shogiController.off('sessionCreated', onSessionCreated);
       // Engine cleanup is now handled by Tauri engines in GamePage
     };
