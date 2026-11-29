@@ -40,6 +40,10 @@ Automated tests cover hidden solutions, legal board/USI input, drops/promotions,
 
 Automated tests cover legacy-tree migration, independent chapters with identical roots, naming/tags, chapter and branch ordering, bookmarks/glyphs/drawings, JSON validation, storage corruption/quota handling, chapter-scoped undo, stale native actions, and persistence after reopening. Drawing tests cover board coordinates, click/keyboard-square entry, and isolation from move entry. Manual desktop coverage remains pending for native study switching, drawing alignment under all themes/scales, and full library transfer between installations. KIF carries branches/comments; full library and extra annotation metadata require JSON.
 
+### Opening and position exploration follow-up — November 29, 2026
+
+Automated tests cover repertoire metadata and JSON compatibility, transpositions and independent roots, exact board/turn/hand matching, ignored move counters, text/repertoire/bookmark/study filters, preferred continuations with source paths, invalid SFEN, original-path navigation, and stale native references. Game-page coverage confirms that exploring a move leaves the live board and playing engines unchanged. Manual desktop coverage remains pending for native explorer navigation and large-library responsiveness. The source is the local study library; external book formats and population game statistics are not included.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:

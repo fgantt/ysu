@@ -19,6 +19,7 @@ import { PositionEditorLauncher } from './PositionEditor';
 import type { PositionEditorAction } from '../utils/positionEditor';
 
 export interface CandidatePayload {
+  explorerError?: string;
   annotationTarget?: import('./ContinuationBoard').AnnotationTarget;
   studyLibrary?: import('../utils/studyLibrary').StudyLibrary;
   studyWorkspaceKey?: string;

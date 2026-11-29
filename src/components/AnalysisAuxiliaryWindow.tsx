@@ -1,6 +1,7 @@
 import { AnalysisArchivePanel } from './AnalysisArchive';
 import { PositionEditorLauncher } from './PositionEditor';
 import { StudyManager } from './StudyManager';
+import { PositionExplorer } from './PositionExplorer';
 import { emitTo } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDynamicTheme } from '../hooks/useDynamicTheme';
@@ -40,6 +41,7 @@ export function AnalysisAuxiliaryWindow({ kind }: { kind: 'thinking' | 'continua
       onPreview={(row, best) => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'review-preview', ply: row.ply, best, rootSfen: row.rootSfen, snapshot: reviewSnapshot }).catch(console.error)}
     /> : <p>Waiting for the game snapshot.</p> : <>
       {payload.studyLibrary && <StudyManager library={payload.studyLibrary} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />}
+      {payload.studyLibrary && <PositionExplorer library={payload.studyLibrary} targetSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} error={payload.explorerError} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />}
       <button onClick={() => { void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-embed' }).then(close).catch(console.error); }}>Reattach to Candidate Moves</button>
       {payload.continuation && <ContinuationBoard annotationTarget={payload.annotationTarget} onAnnotate={marks => payload.annotationTarget && void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'variation-annotate', id: payload.annotationTarget.id, sfen: payload.annotationTarget.sfen, annotations: { marks }, workspaceKey: payload.studyWorkspaceKey }).catch(console.error)} onAddMove={move => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'variation-board-add', ...move, workspaceKey: payload.studyWorkspaceKey }).catch(console.error)} value={payload.continuation} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} onStep={step => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-step', step, key: continuationKey(payload.continuation!) }).catch(console.error)} />}
       <PositionEditorLauncher workspaceKey={payload.studyWorkspaceKey} initialSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} gameId={payload.analysisArchive?.archive.gameId} pieceThemeType={payload.pieceThemeType} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />

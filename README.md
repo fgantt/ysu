@@ -75,6 +75,12 @@ Save preview lines into a persistent local study, revisit branches, add comments
 
 Select a saved position to add a bookmark, tags, and a move glyph, jump through **Bookmarked positions**, or reorder sibling branches. Enable **Annotate saved position** to draw colored arrows/circles with board clicks or square selectors. Drawings belong to that saved node and appear only on its position; tree undo includes annotation changes. **Library backup and restore** transfers all studies, chapters, and annotations as validated JSON. Chapter study JSON transfers one chapter. KIF preserves branches/comments; extra annotations require JSON. The library supports 20 studies, 20 chapters each, 10000 positions, and 2 MB total. Damaged libraries are retained until an explicit valid library import repairs them; storage errors keep session data available for backup.
 
+### Opening and position explorer
+
+Expand **Opening and position explorer** in Continuation Board. It follows the shared analysis target or searches a pasted SFEN across all saved study chapters. Exact matches include board, turn, and hands but ignore move numbers, so transpositions are found. Search names, tags, comments, source labels, or USI moves; filter by study, repertoire chapters, or bookmarks. **Saved continuations** groups legal next moves and links their original study/chapter paths. Explore a move to advance the independent analysis target; the live game stays unchanged and no engine starts automatically.
+
+Set **Chapter repertoire** to Sente, Gote, or both sides, save opening lines normally, then label selected moves Preferred or Alternative using **Save position annotations**. These are your authored choices, with named sources and no game-result statistics. Library JSON preserves chapter repertoire settings and move roles; chapter JSON preserves move roles. The explorer searches your local study library; external opening-book formats and game-database statistics are outside this delivery.
+
 ### Visual position editor
 
 Choose **Edit position…** in Candidate Moves or Continuation Board to start a draft from the shared analysis target. Place pieces for either side, use promoted pieces, move or remove pieces, change their side, and edit both hands and the side to move. Standard, empty, and one-king tsume templates are available, along with undo and redo. Keyboard users can reach every square and control through its label. The draft stays fixed while live play and analysis selection change.

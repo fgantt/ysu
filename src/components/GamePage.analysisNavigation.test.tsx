@@ -52,6 +52,30 @@ async function mountGame() {
 }
 
 describe('Connected analysis navigation', () => {
+  it('explores a repertoire continuation and persists its role without navigating the live game', async () => {
+    const { newStudyLibrary, editStudyLibrary, STUDY_LIBRARY_KEY } = await import('../utils/studyLibrary');
+    const { emptyStudy, saveVariation } = await import('../utils/variationTree');
+    let library = newStudyLibrary(saveVariation(emptyStudy(), record.initialSfen, ['2g2f', '8c8d'], 'Opening line'));
+    library = editStudyLibrary(library, { type: 'chapter-repertoire', side: 'sente' });
+    localStorage.setItem(STUDY_LIBRARY_KEY, JSON.stringify(library));
+    const controller = await mountGame(); const liveSfen = controller.getPosition().sfen;
+    const spawns = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine').length;
+    act(() => window.dispatchEvent(new CustomEvent('secondary-view:open', { detail: 'continuation' })));
+    const panel = within(screen.getByRole('region', { name: 'Continuation Board panel' }));
+    fireEvent.click(panel.getByText('Opening and position explorer', { selector: 'summary' }));
+    fireEvent.click(panel.getByLabelText('Follow analysis target'));
+    fireEvent.change(panel.getByLabelText('Explorer SFEN'), { target: { value: record.initialSfen } });
+    fireEvent.click(panel.getByRole('button', { name: 'Explore 2g2f' }));
+    fireEvent.change(panel.getByLabelText('Repertoire move role'), { target: { value: 'preferred' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Save position annotations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze position' }));
+    const root = reviewPositions({ initialSfen: record.initialSfen, moves: ['2g2f'] })[1];
+    expect(analysis.onAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: root }));
+    const saved = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!);
+    expect(saved.studies[0].chapters[0]).toMatchObject({ repertoireFor: 'sente', tree: { roots: [{ children: [{ repertoireRole: 'preferred' }] }] } });
+    expect(controller.getPosition().sfen).toBe(liveSfen);
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine')).toHaveLength(spawns);
+  });
   it('retries and saves a reviewed move with solutions hidden while the live game stays unchanged', async () => {
     const controller = await mountGame();
     const liveSfen = controller.getPosition().sfen;

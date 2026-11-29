@@ -472,3 +472,31 @@ it('keeps named chapters independent, persists annotations, resets undo on switc
 function variationPathForTest(tree: import('../utils/variationTree').VariationStudy): import('../utils/variationTree').VariationNode {
   return variationPath(tree, tree.selectedId!)!.at(-1)!;
 }
+
+it('opens explorer results across chapters through main-owned native actions and rejects stale paths', async () => {
+  const { newStudyLibrary, editStudyLibrary, replaceChapterTree, STUDY_LIBRARY_KEY, activeChapter } = await import('../utils/studyLibrary');
+  const { indexStudyPositions } = await import('../utils/positionExplorer');
+  let library = newStudyLibrary(saveVariation(emptyStudy(), payload.currentSfen, ['7g7f'], 'First'));
+  library = editStudyLibrary(library, { type: 'chapter-create', title: 'Repertoire chapter' });
+  library = editStudyLibrary(library, { type: 'chapter-repertoire', side: 'sente' });
+  library = replaceChapterTree(library, saveVariation(emptyStudy(), payload.currentSfen, ['2g2f', '8c8d'], 'Repertoire'));
+  const targetId = library.activeChapterId;
+  library = editStudyLibrary(library, { type: 'chapter-open', id: library.studies[0].chapters[0].id });
+  localStorage.setItem(STUDY_LIBRARY_KEY, JSON.stringify(library));
+  const reference = indexStudyPositions(library).find(entry => entry.reference.chapterId === targetId && entry.moves.join(' ') === '2g2f')!.reference;
+  const view = render(<CandidateMovesHost payload={payload} record={record} engines={[analysisEngine]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'explorer-open', reference } }));
+  const sfen = reviewPositions({ initialSfen: payload.currentSfen, moves: ['2g2f'] })[1];
+  expect(view.getByTestId('preview-position')).toHaveTextContent(sfen);
+  expect(view.getByLabelText('Active chapter')).toHaveValue(targetId);
+  expect(activeChapter(JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!)).tree.selectedId).toBe(reference.nodeId);
+  expect(analysisAction).not.toHaveBeenCalled();
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: sfen }));
+  const saved = localStorage.getItem(STUDY_LIBRARY_KEY);
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'explorer-open', reference: { ...reference, key: 'stale' } } }));
+  expect(localStorage.getItem(STUDY_LIBRARY_KEY)).toBe(saved);
+  expect(record.moves).toEqual(['7g7f']);
+  expect(payload.currentSfen).toBe(InitialPositionSFEN.STANDARD);
+});

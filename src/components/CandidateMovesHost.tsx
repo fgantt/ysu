@@ -11,6 +11,8 @@ import type { TrainingAction } from '../usi/mistakeTraining';
 import { useStudyLibrary } from '../hooks/useStudyLibrary';
 import { activeChapter, editStudyLibrary, replaceChapterTree, studyWorkspaceKey, type StudyLibraryAction } from '../utils/studyLibrary';
 import { StudyManager } from './StudyManager';
+import { PositionExplorer } from './PositionExplorer';
+import { resolveExplorerReference, type ExplorerAction } from '../utils/positionExplorer';
 import { analysisTarget, selectedRecordPly, selectedVariationId, selectionSfen } from '../utils/analysisWorkspace';
 import { useThinkingHistory } from '../hooks/useThinkingHistory';
 import { thinkingHistoryStore, type ThinkingAction } from '../utils/thinkingHistory';
@@ -77,6 +79,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   const workspaceKey = studyWorkspaceKey(workspace.library);
   const setVariationStudy = (tree: VariationStudy) => workspace.commit(replaceChapterTree(workspace.library, tree));
   const [variationError, setVariationError] = useState('');
+  const [explorerError, setExplorerError] = useState('');
   const [variationHistory, setVariationHistory] = useState<VariationStudy[]>([]);
   const [detached, setDetached] = useState(false);
   const [thinkingVisible, setThinkingVisible] = useState(false);
@@ -130,6 +133,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     review.start(engineId, seconds, scope === 'branch' ? branchRecord : record);
   };
   const analysisPayload: CandidatePayload = {
+    explorerError,
     annotationTarget,
     training: { state: training.state, library: training.library, error: training.error, engines, pieceThemeType: payload.pieceThemeType, boardBackground: payload.boardBackground },
     ...payload, studyLibrary: workspace.library, studyWorkspaceKey: workspaceKey, analysisArchive: archiveSnapshot, archiveError, analysisTarget: target, targetError, reviewSelection, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy: displayedStudy, variationError: variationError || workspace.error, variationCanUndo: variationHistory.length > 0,
@@ -215,6 +219,15 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       setVariationError('');
     } catch (error) { setVariationError(error instanceof Error ? error.message : 'Could not update the study library.'); }
   };
+  const explorerAction = (action: ExplorerAction) => {
+    try {
+      const resolved = resolveExplorerReference(workspace.library, action.reference);
+      workspace.commit(resolved.library);
+      if (studyWorkspaceKey(resolved.library) !== workspaceKey) setVariationHistory([]);
+      updateContinuation({ rootSfen: resolved.rootSfen, moves: resolved.moves, step: resolved.moves.length, pinned: true, source: resolved.source });
+      setDetached(true); setExplorerError(''); setVariationError('');
+    } catch (cause) { setExplorerError(cause instanceof Error ? cause.message : 'This saved position could not be opened.'); }
+  };
   const archiveAction = (action: ArchiveAction) => {
     try {
       if (!archiveOwner || action.gameId !== archiveOwner.gameId) throw new Error('This archive belongs to an earlier game. Reopen its saved record first.');
@@ -276,6 +289,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       if (row && row.rootSfen === action.rootSfen && action.snapshot === reviewSnapshotKey(review.state) && action.gameId === archiveOwner?.gameId && !['running', 'stopping'].includes(review.state.status)) retryReview(row);
     }
     else if (action.type.startsWith('training-')) training.onAction(action as TrainingAction);
+    else if (action.type === 'explorer-open') explorerAction(action);
     else if (action.type.startsWith('study-') || action.type.startsWith('chapter-')) libraryAction(action as StudyLibraryAction);
     else if (action.type === 'position-editor-use') positionAction(action);
     else if (action.type.startsWith('archive-')) archiveAction(action as ArchiveAction);
@@ -337,6 +351,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     </section>
     <AnalysisPanelHost visible={detached} onReturn={detach} config={CONTINUATION_CONFIG} payload={analysisPayload} onDismiss={dismissContinuation}>
       <StudyManager library={workspace.library} onAction={libraryAction} />
+      <PositionExplorer library={workspace.library} targetSfen={target.sfen} error={explorerError} onAction={explorerAction} />
       <button onClick={embed}>Reattach to Candidate Moves</button>{continuation && <ContinuationBoard annotationTarget={annotationTarget} onAnnotate={marks => annotationTarget && variationAction({ type: 'variation-annotate', id: annotationTarget.id, sfen: annotationTarget.sfen, annotations: { marks }, workspaceKey })} value={continuation} onAddMove={move => variationAction({ type: 'variation-board-add', ...move, workspaceKey })} onStep={step => updateContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />}
       <PositionEditorLauncher workspaceKey={workspaceKey} initialSfen={target.sfen} gameId={archiveOwner?.gameId} pieceThemeType={payload.pieceThemeType} onAction={positionAction} />
       {targetError && <p role="alert">{targetError}</p>}

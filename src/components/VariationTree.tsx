@@ -14,6 +14,8 @@ export function VariationTree({ study, continuation, error, canUndo, canLoadGame
   const [tags, setTags] = useState('');
   const [glyph, setGlyph] = useState('');
   const [bookmark, setBookmark] = useState(false);
+  const [repertoireRole, setRepertoireRole] = useState<NonNullable<PositionAnnotations['repertoireRole']>>('none');
+  useEffect(() => { setRepertoireRole(selected?.repertoireRole ?? 'none'); }, [selected?.id, selected?.repertoireRole, workspaceKey]);
   useEffect(() => { setTags(selected?.tags?.join(', ') ?? ''); setGlyph(selected?.glyph ?? ''); setBookmark(selected?.bookmark ?? false); }, [selected?.id, selected?.tags?.join(', '), selected?.glyph, selected?.bookmark, workspaceKey]);
   const [comment, setComment] = useState('');
   useEffect(() => { setComment(selected?.comment ?? ''); }, [selected?.id, selected?.comment]);
@@ -32,6 +34,7 @@ export function VariationTree({ study, continuation, error, canUndo, canLoadGame
   const nodes = (values: VariationNode[], depth: number) => <ul>{values.map((node, index) => <li key={node.id}>
     <button aria-pressed={study.selectedId === node.id} title={node.source} onClick={() => send({ type: 'variation-select', id: node.id })}>{depth === 0 ? `Starting position ${index + 1}` : `${depth}. ${node.move}`}</button>
     {node.glyph && <span aria-label={`Move glyph ${node.glyph}`}> {node.glyph}</span>}
+    {node.repertoireRole && node.repertoireRole !== 'none' && <span> · {node.repertoireRole}</span>}
     {node.bookmark && <span aria-label="Bookmarked position"> ★</span>}
     {node.tags?.length ? <small> {node.tags.join(', ')}</small> : null}
     {node.comment && <span title={node.comment} aria-label="Has comment"> ✎</span>}
@@ -57,9 +60,10 @@ export function VariationTree({ study, continuation, error, canUndo, canLoadGame
       <button type="submit" disabled={comment === (selected.comment ?? '')}>Save comment</button><small>Comments are saved with the study and included in KIF export. Save before selecting another position.</small>
     </form>}
     {selected && <>
-      <form onSubmit={event => { event.preventDefault(); try { send({ type: 'variation-annotate', id: selected.id, sfen: selected.sfen, annotations: { bookmark, glyph, tags: parseTags(tags) } }); setExportError(''); } catch (cause) { setExportError(cause instanceof Error ? cause.message : 'Invalid tags.'); } }}>
+      <form onSubmit={event => { event.preventDefault(); try { send({ type: 'variation-annotate', id: selected.id, sfen: selected.sfen, annotations: { bookmark, glyph, tags: parseTags(tags), repertoireRole } }); setExportError(''); } catch (cause) { setExportError(cause instanceof Error ? cause.message : 'Invalid tags.'); } }}>
         <label><input type="checkbox" checked={bookmark} onChange={event => setBookmark(event.target.checked)} /> Bookmark selected position</label>
         <label>Move glyph<select value={glyph} onChange={event => setGlyph(event.target.value)}>{MOVE_GLYPHS.map(value => <option key={value} value={value}>{value || 'None'}</option>)}</select></label>
+        <label>Repertoire move role<select disabled={selected.move === null} value={repertoireRole} onChange={event => setRepertoireRole(event.target.value as typeof repertoireRole)}><option value="none">Unspecified</option><option value="preferred">Preferred</option><option value="alternative">Alternative</option></select></label>
         <label>Position tags (comma separated)<input value={tags} maxLength={500} onChange={event => setTags(event.target.value)} /></label>
         <button type="submit">Save position annotations</button>
       </form>

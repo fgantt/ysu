@@ -1,4 +1,14 @@
 export const analysisGuides = {
+  explorer: {
+    title: 'Using Opening and Position Explorer',
+    steps: [
+      'Open Continuation Board / Variation Tree and expand Opening and position explorer. The source is your local study library. By default it follows the shared analysis target and finds exact matching boards, side to move, and hands across every study and chapter. Move numbers are ignored, so transpositions and independent roots can match. Turn off Follow analysis target to paste an SFEN; uncheck Match an exact position for text-only browsing.',
+      'Search saved position text matches study/chapter names, study or node tags, comments, source labels, and USI moves. Search study narrows results to a study; Repertoire chapters only and Bookmarked positions only further filter them. Results show their original study, chapter, and ply. Up to 100 matches, 50 distinct continuation moves, and 50 sources per move are displayed at once; narrow the filters for additional results.',
+      'In Studies and chapters, set Chapter repertoire to Sente, Gote, or both sides, then save legal preview lines or add branches normally. Select a saved move and set Repertoire move role to Preferred or Alternative using Save position annotations. Saved continuations groups next moves from matching positions, with preferred choices first and every source available. These are your authored choices, not engine evaluations or population win-rate statistics.',
+      'Explore a move advances the independent preview along its original saved path. Open a matching position or a specific source to select that chapter/node for analysis; the running game and playing engines stay unchanged. Following the analysis target lets you continue exploring move by move. Use live game position returns analysis to play. Deleted or changed source paths are rejected; search again if a result becomes stale.',
+      'Repertoire flags and move roles persist in study library JSON; chapter study JSON preserves move roles but not the enclosing chapter’s repertoire setting. KIF retains moves and comments; JSON is required for repertoire metadata. The existing library limits, backup/recovery, and storage-error handling apply. This explorer covers saved study positions; external opening-book formats and game-database statistics are not provided.',
+    ],
+  },
   studies: {
     title: 'Using Studies and Chapters',
     steps: [
@@ -44,7 +54,7 @@ export const analysisGuides = {
   "steps": [
     "Choose Save preview line to retain the continuation in the active study chapter, then select a starting position or move in Saved variations to revisit it. Studies and chapters supports named studies, independent chapters, study tags, and chapter ordering; the existing single tree becomes My study / Main chapter.",
     "Enter a legal Branch move (USI), such as 7g7f or P*5e, and choose Add from preview position, or enable board entry in Continuation Board. Save comment before selecting another position. Remove selected branch deletes that subtree; Undo tree edit reverses the latest tree change.",
-    "Save position annotations adds bookmarks, tags, and move glyphs to the selected saved node. Bookmarked positions jumps to these nodes; Move branch earlier/later orders siblings or roots. Saved arrows/circles are edited on Continuation Board. Undo tree edit includes these changes within the active chapter.",
+    "Save position annotations adds bookmarks, tags, move glyphs, and Preferred/Alternative repertoire move roles to the selected saved node. Bookmarked positions jumps to these nodes; Move branch earlier/later orders siblings or roots. Set Chapter repertoire in Studies and chapters to organize opening lines; Opening and position explorer finds matching saved boards and next moves. Saved arrows/circles are edited on Continuation Board. Undo tree edit includes node changes within the active chapter.",
     "Import / export study offers Download study JSON for the active chapter, including annotations. Prepare KIF for starting position exports that root, branches, and comments as UTF-8; bookmarks, tags, glyphs, and drawings require JSON. Import study replaces only the active chapter after validation. Library backup and restore transfers all studies and chapters. Download a backup before importing.",
     "Load selected branch as game… prepares the path from its study root to the selected node. The confirmation offers Download current game backup. Replace game with this branch starts both players as human, disables hints, and restarts clocks at 30 minutes. Other study branches remain saved."
   ]

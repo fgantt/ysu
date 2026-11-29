@@ -1,7 +1,8 @@
 import { emptyStudy, parseVariationStudy, type VariationStudy } from './variationTree';
 import { validAnnotations } from './studyAnnotations';
 
-export interface StudyChapter { id: string; title: string; tree: VariationStudy }
+export type RepertoireSide = 'sente' | 'gote' | 'both';
+export interface StudyChapter { id: string; title: string; tree: VariationStudy; repertoireFor?: RepertoireSide }
 export interface NamedStudy { id: string; title: string; tags: string[]; chapters: StudyChapter[] }
 export interface StudyLibrary { version: 1; studies: NamedStudy[]; activeStudyId: string; activeChapterId: string }
 export const STUDY_LIBRARY_KEY = 'shogi-study-library';
@@ -10,6 +11,7 @@ export type StudyLibraryAction = { workspaceKey?: string } & (
   { type: 'study-open'; id: string } | { type: 'chapter-open'; id: string } |
   { type: 'study-create' | 'chapter-create'; title: string } | { type: 'study-rename' | 'chapter-rename'; title: string } |
   { type: 'study-tags'; tags: string[] } | { type: 'study-remove' | 'chapter-remove' } |
+  { type: 'chapter-repertoire'; side: RepertoireSide | 'none' } |
   { type: 'chapter-reorder'; offset: number } | { type: 'study-library-import'; text: string }
 );
 const title = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 120 && value.trim() === value;
@@ -35,6 +37,7 @@ export function parseStudyLibrary(raw: string): StudyLibrary {
     unique(study.id);
     for (const item of study.chapters) {
       if (!item || !title(item.title)) throw new Error('Chapter names must contain 1–120 characters.');
+      if (item.repertoireFor !== undefined && !['sente', 'gote', 'both'].includes(item.repertoireFor)) throw new Error('Invalid repertoire side.');
       unique(item.id); item.tree = parseVariationStudy(JSON.stringify(item.tree));
       const count = (values: typeof item.tree.roots) => { for (const node of values) { nodes++; count(node.children); } }; count(item.tree.roots);
     }
@@ -69,6 +72,11 @@ export function editStudyLibrary(library: StudyLibrary, action: StudyLibraryActi
   } else if (action.type === 'study-rename') study.title = action.title.trim();
   else if (action.type === 'chapter-rename') activeChapter(next).title = action.title.trim();
   else if (action.type === 'study-tags') study.tags = [...action.tags];
+  else if (action.type === 'chapter-repertoire') {
+    if (!['none', 'sente', 'gote', 'both'].includes(action.side)) throw new Error('Choose a valid repertoire side.');
+    if (action.side === 'none') delete activeChapter(next).repertoireFor;
+    else activeChapter(next).repertoireFor = action.side;
+  }
   else if (action.type === 'study-remove') {
     if (next.studies.length === 1) throw new Error('Keep at least one study. Create another study before removing this one.');
     next.studies = next.studies.filter(item => item.id !== study.id); next.activeStudyId = next.studies[0].id; next.activeChapterId = next.studies[0].chapters[0].id;
