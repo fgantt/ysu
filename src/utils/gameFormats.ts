@@ -1,4 +1,6 @@
-import { importCSA, Move } from 'tsshogi';
+import { Color, Move, Position, Record as ShogiRecord, RecordMetadataKey, SpecialMoveType,
+  exportCSA, exportKIF, getBlackPlayerName, getWhitePlayerName, importCSA, importKIF,
+  type ImmutableRecord } from 'tsshogi';
 
 /**
  * Game Format Utilities for Shogi
@@ -25,6 +27,7 @@ export interface GameMetadata {
     byoyomi: number;
   };
   result?: 'ongoing' | '1-0' | '0-1' | '1/2-1/2';
+  termination?: SpecialMoveType;
   comments?: string[];
   gameType?: string;
   location?: string;
@@ -32,9 +35,12 @@ export interface GameMetadata {
 }
 
 export interface GameData {
-  position: string; // SFEN
+  position: string; // Initial SFEN, before moves
   moves: string[]; // Move history in USI format
   metadata: GameMetadata;
+  // Standard KIF retains the full tree, terminal events, comments and elapsed times.
+  // position/moves remain available for older saves and replay consumers.
+  recordKif?: string;
   appearance?: {
     boardBackground: string;
     pieceThemeType: string;
@@ -54,67 +60,7 @@ export interface ParsedGame {
   error?: string;
 }
 
-/**
- * Convert piece type from USI to CSA format
- */
-function usiToCsaPiece(piece: string): string {
-  const pieceMap: { [key: string]: string } = {
-    'P': 'FU', 'L': 'KY', 'N': 'KE', 'S': 'GI', 'G': 'KI', 'B': 'KA', 'R': 'HI', 'K': 'OU',
-    '+P': 'TO', '+L': 'NY', '+N': 'NK', '+S': 'NG', '+B': 'UM', '+R': 'RY'
-  };
-  return pieceMap[piece] || piece;
-}
-
-/**
- * Convert piece type from CSA to USI format
- */
-/**
- * Convert USI coordinates to CSA format
- */
-function usiToCsaMove(usiMove: string): string {
-  if (usiMove.length < 4) return usiMove;
-  
-  // Handle drops (e.g., P*3d)
-  if (usiMove.includes('*')) {
-    const piece = usiToCsaPiece(usiMove[0]);
-    const destination = usiMove.substring(2);
-    const file = destination[0];
-    const rank = destination[1];
-    const rankNum = rank.charCodeAt(0) - 96; // Convert 'a'=1, 'b'=2, etc.
-    return `${piece}*${file}${rankNum}`;
-  }
-  
-  // Handle normal moves (e.g., 7g7f)
-  if (usiMove.length >= 4) {
-    const fromFile = usiMove[0];
-    const fromRank = usiMove[1];
-    const toFile = usiMove[2];
-    const toRank = usiMove[3];
-    
-    // Convert letter ranks to numeric (a=1, b=2, ..., i=9)
-    const fromRankNum = fromRank.charCodeAt(0) - 96;
-    const toRankNum = toRank.charCodeAt(0) - 96;
-    
-    const from = `${fromFile}${fromRankNum}`;
-    const to = `${toFile}${toRankNum}`;
-    
-    // For normal moves, we need to determine piece type from the move context
-    // Since we don't have access to the board state here, we'll use a default
-    // In a full implementation, this would need to be passed the move object
-    const piece = 'FU'; // Default to pawn - this is a limitation of the current approach
-    const promotion = usiMove.includes('+') ? '+' : '';
-    return `${piece}${from}${promotion}${to}`;
-  }
-  
-  return usiMove;
-}
-
-/**
- * Convert CSA move to USI format
- */
-/**
- * Convert KIF move to USI format
- */
+/** Legacy single-move helper. Full records use the position-aware library parser. */
 export function kifToUsiMove(kifMove: string): string {
   // Handle resignation
   if (kifMove.includes('投了')) {
@@ -251,49 +197,10 @@ function kifRankToNumber(kifChar: string): string {
   return map[kifChar] || kifChar;
 }
 
-/**
- * Convert USI coordinates to KIF format
- */
-function usiToKifMove(usiMove: string, moveNumber: number): string {
-  if (usiMove === 'resign') {
-    return `${moveNumber} 投了`;
-  }
-  
-  if (usiMove.includes('*')) {
-    // Drop move
-    const piece = usiMove[0];
-    const destination = usiMove.substring(2);
-    const pieceMap: { [key: string]: string } = {
-      'P': '歩', 'L': '香', 'N': '桂', 'S': '銀', 'G': '金', 
-      'B': '角', 'R': '飛', 'K': '玉'
-    };
-    const pieceName = pieceMap[piece] || '歩';
-    const file = parseInt(destination[0]);
-    const rank = destination[1].charCodeAt(0) - 96; // Convert 'a'=1, 'b'=2, etc.
-    const fileNames = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
-    const rankNames = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-    return `${moveNumber} ${fileNames[file]}${rankNames[rank]}${pieceName}打`;
-  }
-  
-  // Normal move
-  const fromFile = parseInt(usiMove[0]);
-  const fromRank = usiMove[1].charCodeAt(0) - 96; // Convert 'a'=1, 'b'=2, etc.
-  const toFile = parseInt(usiMove[2]);
-  const toRank = usiMove[3].charCodeAt(0) - 96; // Convert 'a'=1, 'b'=2, etc.
-  const promotion = usiMove.includes('+') ? '成' : '';
-  
-  const fileNames = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
-  const rankNames = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
-  
-  // Simplified - would need full piece tracking for accurate piece names
-  const piece = '歩'; // Default to pawn for now
-  
-  return `${moveNumber} ${fileNames[toFile]}${rankNames[toRank]}${piece}${promotion}(${fromFile}${fromRank})`;
-}
+const RESULT_KEY = 'YggdrasilResult';
+const CSA_RESULT_KEY = 'YGGDRASIL_RESULT';
+const RESULTS = ['ongoing', '1-0', '0-1', '1/2-1/2'] as const;
 
-/**
- * Generate CSA format from game data
- */
 /** A record's result from the game's winner. Player 1 plays Black (sente). */
 export function gameResult(winner: 'player1' | 'player2' | 'draw' | null): NonNullable<GameMetadata['result']> {
   if (winner === 'player1') return '1-0';
@@ -302,244 +209,212 @@ export function gameResult(winner: 'player1' | 'player2' | 'draw' | null): NonNu
   return 'ongoing';
 }
 
-export function generateCSA(gameData: GameData): string {
-  const { position, moves, metadata } = gameData;
-  
-  let csa = 'V2.2\n';
-  
-  // Add metadata
-  if (metadata.player1Name) {
-    csa += `N+${metadata.player1Name}\n`;
-  }
-  if (metadata.player2Name) {
-    csa += `N-${metadata.player2Name}\n`;
-  }
-  if (metadata.date) {
-    csa += `$TIME:${metadata.date}\n`;
-  }
-  
-  // Add board position (simplified - would need full SFEN parsing)
-  csa += 'P1-KY-KE-GI-KI-OU-KI-GI-KE-KY\n';
-  csa += 'P2 * -HI * * * * * -KA *\n';
-  csa += 'P3-FU-FU-FU-FU-FU-FU-FU-FU-FU\n';
-  csa += 'P4 * * * * * * * * *\n';
-  csa += 'P5 * * * * * * * * *\n';
-  csa += 'P6 * * * * * * * * *\n';
-  csa += 'P7+FU+FU+FU+FU+FU+FU+FU+FU+FU\n';
-  csa += 'P8 * +KA * * * * * +HI *\n';
-  csa += 'P9+KY+KE+GI+KI+OU+KI+GI+KE+KY\n';
-  
-  // Determine starting player from SFEN
-  const isBlackTurn = position.includes(' b ');
-  csa += isBlackTurn ? '+\n' : '-\n';
-  
-  // Add moves
-  moves.forEach((move, index) => {
-    const csaMove = usiToCsaMove(move);
-    const prefix = (index % 2 === 0) ? '+' : '-';
-    csa += `${prefix}${csaMove}\n`;
-  });
-  
-  return csa;
+function recordMoves(record: ImmutableRecord): string[] {
+  return record.moves.flatMap(node => node.move instanceof Move ? [node.move.usi]
+    : node.move.type === SpecialMoveType.RESIGN ? ['resign'] : []);
 }
 
-/**
- * Generate KIF format from game data
- */
-export function generateKIF(gameData: GameData): string {
-  const { position, moves, metadata } = gameData;
-  
-  let kif = '';
-  
-  // Add metadata headers
-  if (metadata.date) {
-    kif += `開始日時：${metadata.date}\n`;
-    kif += `終了日時：${metadata.date}\n`;
+/** Infer only outcomes represented by an actual terminal event. */
+export function recordResult(record: ImmutableRecord): NonNullable<GameMetadata['result']> {
+  const last = record.moves.at(-1)!;
+  if (last.move instanceof Move) return 'ongoing';
+  switch (last.move.type) {
+    case SpecialMoveType.RESIGN:
+    case SpecialMoveType.MATE:
+    case SpecialMoveType.TIMEOUT:
+    case SpecialMoveType.FOUL_LOSE:
+    case SpecialMoveType.LOSE_BY_DEFAULT:
+      return last.nextColor === Color.BLACK ? '0-1' : '1-0';
+    case SpecialMoveType.FOUL_WIN:
+    case SpecialMoveType.ENTERING_OF_KING:
+    case SpecialMoveType.WIN_BY_DEFAULT:
+    case SpecialMoveType.TRY:
+      return last.nextColor === Color.BLACK ? '1-0' : '0-1';
+    case SpecialMoveType.MAX_MOVES:
+    case SpecialMoveType.IMPASS:
+    case SpecialMoveType.DRAW:
+    case SpecialMoveType.REPETITION_DRAW:
+      return '1/2-1/2';
+    default:
+      return 'ongoing';
   }
-  if (metadata.player1Name) {
-    kif += `先手：${metadata.player1Name}\n`;
-  }
-  if (metadata.player2Name) {
-    kif += `後手：${metadata.player2Name}\n`;
-  }
-  kif += `手合割：平手\n`;
-  kif += `先手の持駒：なし\n`;
-  kif += `後手の持駒：なし\n`;
-  
-  // Add board representation (simplified)
-  kif += `  ９ ８ ７ ６ ５ ４ ３ ２ １\n`;
-  kif += `+---------------------------+\n`;
-  kif += `||v香v桂v銀v金v王v金v銀v桂v香|一\n`;
-  kif += `|| ・v飛 ・ ・ ・ ・ ・v角 ・|二\n`;
-  kif += `||v歩v歩v歩v歩v歩v歩v歩v歩v歩|三\n`;
-  kif += `|| ・ ・ ・ ・ ・ ・ ・ ・ ・|四\n`;
-  kif += `|| ・ ・ ・ ・ ・ ・ ・ ・ ・|五\n`;
-  kif += `|| ・ ・ ・ ・ ・ ・ ・ ・ ・|六\n`;
-  kif += `|| 歩 歩 歩 歩 歩 歩 歩 歩 歩|七\n`;
-  kif += `|| ・ 角 ・ ・ ・ ・ ・ 飛 ・|八\n`;
-  kif += `|| 香 桂 銀 金 玉 金 銀 桂 香|九\n`;
-  kif += `+---------------------------+\n`;
-  
-  // Determine starting player
-  const isBlackTurn = position.includes(' b ');
-  kif += isBlackTurn ? '先手番\n' : '後手番\n';
-  
-  // Add moves
-  moves.forEach((move, index) => {
-    const kifMove = usiToKifMove(move, index + 1);
-    kif += `${kifMove}\n`;
-  });
-  
-  return kif;
 }
 
-/**
- * Generate JSON format from game data
- */
-export function generateJSON(gameData: GameData): string {
-  return JSON.stringify(gameData, null, 2);
-}
-
-/**
- * Parse CSA format into game data
- */
-export function parseCSA(csaText: string): ParsedGame {
-  try {
-    const record = importCSA(csaText);
-    if (record instanceof Error) throw record;
-    const metadata: GameMetadata = {};
-    for (const line of csaText.split('\n').map(line => line.trim())) {
-      if (line.startsWith('N+')) metadata.player1Name = line.slice(2);
-      else if (line.startsWith('N-')) metadata.player2Name = line.slice(2);
-      else if (line.startsWith('$START_TIME:')) metadata.date = line.slice(12);
-      else if (line.startsWith('$EVENT:')) metadata.gameType = line.slice(7);
-      else if (line.startsWith('$SITE:')) metadata.location = line.slice(6);
-      else if (line.startsWith('$OPENING:')) metadata.opening = line.slice(9);
+function validateRecord(record: ImmutableRecord): void {
+  record.forEach(node => {
+    if (!(node.move instanceof Move)) return;
+    const position = Position.newBySFEN(node.prev!.sfen);
+    const move = position?.createMoveByUSI(node.move.usi);
+    if (!position || !move || !position.doMove(move)) {
+      throw new Error(`Illegal move ${node.ply}: ${node.move.usi}`);
     }
-    const moves = record.moves.flatMap(node => node.move instanceof Move ? [node.move.usi] : []);
-    if (csaText.split('\n').some(line => line.trim() === '%TORYO')) moves.push('resign');
-    return { success: true, data: { position: record.initialPosition.sfen, moves, metadata } };
-  } catch (error) {
-    return { success: false, error: `Failed to parse CSA format: ${error}` };
-  }
+  });
 }
 
-/**
- * Parse KIF format into game data
- */
-export function parseKIF(kifText: string): ParsedGame {
+/** Build separately so malformed records never partially replace a live game. */
+export function createGameRecord(game: GameData): ShogiRecord {
+  if (game.metadata.result !== undefined && !RESULTS.includes(game.metadata.result)) {
+    throw new Error('Invalid game result.');
+  }
+  const position = Position.newBySFEN(game.position);
+  if (!position) throw new Error('Invalid starting position.');
+  let record: ShogiRecord;
+  if (game.recordKif !== undefined) {
+    const parsed = importKIF(game.recordKif);
+    if (parsed instanceof Error) throw parsed;
+    record = parsed;
+    record.goto(0);
+    for (const usi of game.moves) {
+      let child = record.current.next;
+      while (child && (child.move instanceof Move ? child.move.usi : child.move.type) !== usi) child = child.branch;
+      if (!child || !record.gotoNode(child)) throw new Error('The full record does not match its moves.');
+    }
+    if (record.initialPosition.sfen !== position.sfen ||
+        JSON.stringify(recordMoves(record)) !== JSON.stringify(game.moves)) {
+      throw new Error('The full record does not match its starting position and moves.');
+    }
+    validateRecord(record);
+  } else {
+    record = new ShogiRecord(position);
+    for (const [index, usi] of game.moves.entries()) {
+      if (usi === 'resign') {
+        if (index !== game.moves.length - 1) throw new Error('Resignation must be the final move.');
+        record.append(SpecialMoveType.RESIGN);
+      } else {
+        const move = record.position.createMoveByUSI(usi);
+        if (!move || !record.append(move)) throw new Error(`Illegal move ${index + 1}: ${usi}`);
+      }
+    }
+  }
+  const metadata = game.metadata;
+  if (metadata.termination !== undefined) {
+    if (!Object.values(SpecialMoveType).includes(metadata.termination) || metadata.termination === SpecialMoveType.START) {
+      throw new Error('Invalid game termination.');
+    }
+    record.goto(record.length);
+    const last = record.current.move;
+    if (last instanceof Move || last.type === SpecialMoveType.START) record.append(metadata.termination);
+    else if (last.type !== metadata.termination) {
+      // KIF uses 持将棋 for several CSA draw endings. Restore the original
+      // CSA distinction when rebuilding the portable KIF representation.
+      const drawEndings: string[] = [SpecialMoveType.DRAW, SpecialMoveType.IMPASS, SpecialMoveType.MAX_MOVES];
+      if (!drawEndings.includes(last.type) || !drawEndings.includes(metadata.termination)) {
+        throw new Error('The full record does not match its termination.');
+      }
+      const { comment, elapsedMs } = record.current;
+      record.removeCurrentMove();
+      record.append(metadata.termination);
+      record.current.comment = comment;
+      record.current.setElapsedMs(elapsedMs);
+    }
+  }
+  const fields: Array<[RecordMetadataKey, string | undefined]> = [
+    [RecordMetadataKey.TITLE, metadata.name],
+    [RecordMetadataKey.BLACK_NAME, metadata.player1Name],
+    [RecordMetadataKey.WHITE_NAME, metadata.player2Name],
+    [RecordMetadataKey.START_DATETIME, metadata.date],
+    [RecordMetadataKey.TOURNAMENT, metadata.gameType],
+    [RecordMetadataKey.PLACE, metadata.location],
+    [RecordMetadataKey.STRATEGY, metadata.opening],
+    [RecordMetadataKey.TIME_LIMIT, typeof metadata.timeControl === 'string' ? metadata.timeControl : undefined],
+  ];
+  for (const [key, value] of fields) {
+    if (value !== undefined) record.metadata.setStandardMetadata(key, value.replace(/[\r\n]+/g, ' '));
+  }
+  const result = metadata.result ?? recordResult(record);
+  if (recordResult(record) !== 'ongoing' && result !== recordResult(record)) {
+    throw new Error('The game result does not match its terminal move.');
+  }
+  record.metadata.setCustomMetadata(RESULT_KEY, result);
+  if (metadata.comments) {
+    record.moves.forEach((node, index) => {
+      if (metadata.comments?.[index] !== undefined) node.comment = metadata.comments[index];
+    });
+  }
+  record.goto(record.length);
+  return record;
+}
+
+/** Keep a portable full record alongside the legacy mainline fields. */
+export function gameDataFromRecord(record: ImmutableRecord): GameData {
+  const metadata = record.metadata;
+  const get = (key: RecordMetadataKey) => metadata.getStandardMetadata(key);
+  const explicit = metadata.getCustomMetadata(RESULT_KEY) ?? metadata.getCustomMetadata(CSA_RESULT_KEY);
+  const inferred = recordResult(record);
+  const result = inferred !== 'ongoing' ? inferred : RESULTS.find(value => value === explicit) ?? inferred;
+  const last = record.moves.at(-1)!.move;
+  return {
+    position: record.initialPosition.sfen,
+    moves: recordMoves(record),
+    metadata: {
+      name: get(RecordMetadataKey.TITLE),
+      player1Name: getBlackPlayerName(metadata), player2Name: getWhitePlayerName(metadata),
+      date: get(RecordMetadataKey.START_DATETIME) ?? get(RecordMetadataKey.DATE),
+      gameType: get(RecordMetadataKey.TOURNAMENT) ?? get(RecordMetadataKey.TITLE),
+      location: get(RecordMetadataKey.PLACE), opening: get(RecordMetadataKey.STRATEGY),
+      timeControl: get(RecordMetadataKey.TIME_LIMIT), result,
+      termination: !(last instanceof Move) && last.type !== SpecialMoveType.START && last.type !== 'any' ? last.type : undefined,
+      comments: record.moves.map(node => node.comment.replace(/\n$/, '')),
+    },
+    recordKif: exportKIF(record, { returnCode: '\n' }),
+  };
+}
+
+export function generateCSA(game: GameData): string {
+  const record = createGameRecord(game);
+  let branched = false;
+  record.forEach(node => { if (node.branch) branched = true; });
+  if (branched) throw new Error('CSA supports a single line. Use KIF or JSON to preserve variations.');
+  // tsshogi 2.1.0 truncates the date in START_TIME. Restore the complete header.
+  const date = record.metadata.getStandardMetadata(RecordMetadataKey.START_DATETIME);
+  const endDate = record.metadata.getStandardMetadata(RecordMetadataKey.END_DATETIME);
+  let text = exportCSA(record, { returnCode: '\n' });
+  if (date) text = text.replace(/^\$START_TIME:.*$/m, () => `$START_TIME:${date}`);
+  if (endDate) {
+    text = text.replace(/^\$END_TIME:.*\n/gm, '');
+    text = text.replace('V2.2\n', () => `V2.2\n$END_TIME:${endDate}\n`);
+  }
+  // A result alone does not identify resignation, timeout, etc. Retain it as
+  // optional metadata instead of fabricating a terminal move.
+  return text.replace('V2.2\n', `V2.2\n$${CSA_RESULT_KEY}:${game.metadata.result ?? recordResult(record)}\n`);
+}
+
+export function generateKIF(game: GameData): string {
+  return exportKIF(createGameRecord(game), { returnCode: '\n' });
+}
+
+export function generateJSON(game: GameData): string {
+  return JSON.stringify(game, null, 2);
+}
+
+function parseRecord(text: string, format: 'kif' | 'csa'): ParsedGame {
   try {
-    const lines = kifText.trim().split('\n');
-    const metadata: GameMetadata = {};
-    const moves: string[] = [];
-    let position = '';
-    let inMoveSection = false;
-    
-    for (const line of lines) {
-      const trimmed = line.trim();
-      
-      // Parse metadata
-      if (trimmed.startsWith('開始日時：')) {
-        metadata.date = trimmed.substring(5);
-      } else if (trimmed.startsWith('終了日時：')) {
-        // End date - could be used for game duration
-      } else if (trimmed.startsWith('持ち時間：')) {
-        metadata.timeControl = trimmed.substring(5);
-      } else if (trimmed.startsWith('先手：')) {
-        metadata.player1Name = trimmed.substring(3);
-      } else if (trimmed.startsWith('後手：')) {
-        metadata.player2Name = trimmed.substring(3);
-      } else if (trimmed.startsWith('棋戦：')) {
-        metadata.gameType = trimmed.substring(3);
-      } else if (trimmed.startsWith('場所：')) {
-        metadata.location = trimmed.substring(3);
-      } else if (trimmed.startsWith('戦型：')) {
-        metadata.opening = trimmed.substring(3)
-      } else if (trimmed.startsWith('手合割：')) {
-        // Game type - usually "平手" (even game)
-      } else if (trimmed.startsWith('手数')) {
-        // Move header - start of move section
-        inMoveSection = true;
-        continue;
-      } else if (inMoveSection && trimmed.match(/^\d+\s+/)) {
-        // Move line - parse move
-        const match = trimmed.match(/^(\d+)\s+(.+?)(?:\s+\(.+\))?\s*$/);
-        if (match) {
-          const moveNum = parseInt(match[1]);
-          const moveDesc = match[2].trim();
-          
-          // Skip empty moves or comments
-          if (moveDesc && !moveDesc.includes('消費時間') && !moveDesc.includes('指手')) {
-            let usiMove = kifToUsiMove(moveDesc);
-            
-            // Handle "同" moves by resolving them using the previous move's destination
-            if (usiMove && usiMove.startsWith('同')) {
-              const previousMove = moves[moves.length - 1];
-              if (previousMove && previousMove !== 'resign') {
-                // Extract the destination from the previous move
-                const prevDest = previousMove.substring(2, 4); // Get the "to" part (e.g., "7g")
-                const fromCoords = usiMove.substring(1); // Get the from coordinates from "同XX" (e.g., "68")
-                
-                // Check if this is a promotion move
-                const isPromotion = usiMove.endsWith('+');
-                const fromCoordsOnly = isPromotion ? fromCoords.slice(0, -1) : fromCoords;
-                
-                // Convert from coordinates to proper USI format (numeric file + letter rank)
-                const fromFile = fromCoordsOnly[0];
-                const fromRank = parseInt(fromCoordsOnly[1]);
-                const fromRankChar = String.fromCharCode(97 + fromRank - 1);
-                const fromUsi = `${fromFile}${fromRankChar}`;
-                
-                usiMove = `${fromUsi}${prevDest}${isPromotion ? '+' : ''}`;
-                console.log(`Resolved "同" move: ${moveDesc} -> ${usiMove} (using previous destination ${prevDest})`);
-              } else {
-                console.log(`Cannot resolve "同" move ${moveNum}: "${moveDesc}" - no previous move`);
-                continue; // Skip this move if we can't resolve it
-              }
-            }
-            
-            if (usiMove && usiMove !== moveDesc) {
-              moves.push(usiMove);
-            } else if (usiMove === moveDesc) {
-              // This means the move wasn't converted - might be a special case
-              // Skip unconverted moves for now
-            }
+    if (detectFormat(text) !== format) throw new Error(`No ${format.toUpperCase()} record found.`);
+    if (format === 'csa') {
+      for (const line of text.split(/\r?\n/)) {
+        if (/^['N$]/.test(line)) continue;
+        for (const token of line.split(',')) {
+          if (/^[+-]/.test(token) && !/^[+-](?:\d{4}[A-Z]{2})?$/.test(token)) {
+            throw new Error(`Invalid CSA move: ${token}`);
           }
         }
-      } else if (inMoveSection && trimmed === '') {
-        // Empty line in move section - continue
-        continue;
-      } else if (inMoveSection && !trimmed.match(/^\d+\s+/)) {
-        // End of move section
-        inMoveSection = false;
       }
     }
-    
-    // Apply moves to get the final position
-    // For now, we'll use the starting position since we don't have a full move application system
-    // In a full implementation, we would apply all moves to get the final position
-    if (moves.length > 0) {
-      // Try to apply moves if we have a move application system available
-      // For now, we'll just use the starting position and let the game load from there
-      position = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1';
-    } else {
-      position = 'lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1';
-    }
-    
-    return {
-      success: true,
-      data: {
-        position,
-        moves,
-        metadata
-      }
-    };
+    const record = format === 'kif' ? importKIF(text) : importCSA(text);
+    if (record instanceof Error) throw record;
+    validateRecord(record);
+    return { success: true, data: gameDataFromRecord(record) };
   } catch (error) {
-    return {
-      success: false,
-      error: `Failed to parse KIF format: ${error}`
-    };
+    return { success: false, error: `Failed to parse ${format.toUpperCase()} format: ${error}` };
   }
+}
+
+export function parseCSA(text: string): ParsedGame {
+  return parseRecord(text, 'csa');
+}
+
+export function parseKIF(text: string): ParsedGame {
+  return parseRecord(text, 'kif');
 }
 
 /**
@@ -547,7 +422,9 @@ export function parseKIF(kifText: string): ParsedGame {
  */
 export function parseSFEN(sfenText: string): ParsedGame {
   try {
-    const position = sfenText.trim();
+    const parsed = Position.newBySFEN(sfenText.trim());
+    if (!parsed) throw new Error('Invalid starting position.');
+    const position = parsed.sfen;
     const metadata: GameMetadata = {
       date: new Date().toISOString()
     };
@@ -574,6 +451,13 @@ export function parseSFEN(sfenText: string): ParsedGame {
 export function parseJSON(jsonText: string): ParsedGame {
   try {
     const data = JSON.parse(jsonText);
+    if (!data || typeof data.position !== 'string' || !Array.isArray(data.moves) ||
+        data.moves.some((move: unknown) => typeof move !== 'string') ||
+        (data.metadata !== undefined && (!data.metadata || typeof data.metadata !== 'object')) ||
+        (data.recordKif !== undefined && typeof data.recordKif !== 'string')) {
+      throw new Error('Invalid game data.');
+    }
+    createGameRecord({ ...data, metadata: data.metadata ?? {} });
     
     return {
       success: true,
@@ -581,6 +465,7 @@ export function parseJSON(jsonText: string): ParsedGame {
         position: data.position || '',
         moves: data.moves || [],
         metadata: data.metadata || {},
+        recordKif: data.recordKif,
         appearance: data.appearance,
         clockSnapshots: data.clockSnapshots,
       }
@@ -638,16 +523,11 @@ export function generateGame(gameData: GameData, format: GameFormat): string {
 export function detectFormat(text: string): GameFormat | null {
   const trimmed = text.trim();
   
-  if (trimmed.startsWith('V2.2') || trimmed.startsWith('N+') || trimmed.startsWith('P1-')) {
-    return 'csa';
-  } else if (trimmed.includes('開始日時：') || trimmed.includes('先手：') || trimmed.includes('手数----')) {
-    return 'kif';
-  } else if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-    return 'json';
-  } else if (trimmed.includes('/') && (trimmed.includes(' b ') || trimmed.includes(' w '))) {
-    return 'sfen';
-  }
-  
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) return 'json';
+  if (trimmed.includes('/') && / [bw] /.test(trimmed) && !trimmed.includes('\n')) return 'sfen';
+  if (/^(?:V[23]\.\d|N[+-]|PI|P[1-9+-]|\$[A-Z_]+:)/m.test(trimmed)) return 'csa';
+  if (/^(?:#KIF|開始日時[：:]|先手[：:]|後手[：:]|下手[：:]|上手[：:]|手合割[：:]|[先後]手の持駒[：:]|手数[-ー])/m.test(trimmed)) return 'kif';
+
   return null;
 }
 

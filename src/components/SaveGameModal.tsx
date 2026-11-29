@@ -13,6 +13,7 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
   const [name, setName] = useState('');
   const [format, setFormat] = useState<GameFormat>('json');
   const [exportText, setExportText] = useState('');
+  const [exportError, setExportError] = useState('');
   const [activeTab, setActiveTab] = useState<'save' | 'export'>('save');
 
   useEffect(() => {
@@ -21,15 +22,17 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
       try {
         const generated = generateGame(gameData, format);
         setExportText(generated);
+        setExportError('');
       } catch (error) {
         console.error('SaveGameModal - error generating game:', error);
-        setExportText(`Error generating ${format.toUpperCase()} format: ${error}`);
+        setExportText('');
+        setExportError(error instanceof Error ? error.message : String(error));
       }
     }
   }, [gameData, format, isOpen]);
 
   const handleSave = () => {
-    if (name) {
+    if (name && !exportError) {
       onSave(name, format);
     }
   };
@@ -50,8 +53,10 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
       try {
         const generated = generateGame(gameData, newFormat);
         setExportText(generated);
+        setExportError('');
       } catch (error) {
-        setExportText(`Error generating ${newFormat.toUpperCase()} format: ${error}`);
+        setExportText('');
+        setExportError(error instanceof Error ? error.message : String(error));
       }
     }
   };
@@ -84,6 +89,7 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
         </div>
 
         <div className="save-game-modal-content">
+          {exportError && <p role="alert">{exportError}</p>}
           {activeTab === 'save' && (
             <>
               <div className="filename-input">
@@ -146,12 +152,12 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
             Cancel
           </button>
           {activeTab === 'save' && (
-            <button className="save-button" onClick={handleSave}>
+            <button className="save-button" onClick={handleSave} disabled={!name || Boolean(exportError)}>
               Save
             </button>
           )}
           {activeTab === 'export' && (
-            <button className="copy-button" onClick={handleCopyToClipboard}>
+            <button className="copy-button" onClick={handleCopyToClipboard} disabled={Boolean(exportError)}>
               Copy to Clipboard
             </button>
           )}

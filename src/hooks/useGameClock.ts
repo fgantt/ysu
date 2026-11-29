@@ -59,13 +59,17 @@ export function useGameClock({ controller, player1Type, player2Type, gameOver, o
     timeoutHandler.current(side);
   }, [show]);
 
-  const reset = useCallback((mainTime: number, byoyomiTime: number) => {
+  const reset = useCallback((mainTime: number, byoyomiTime: number, snapshot?: {
+    blackTime: number; whiteTime: number; isByoyomiBlack?: boolean; isByoyomiWhite?: boolean;
+  }) => {
     const fresh = { time: mainTime, inByoyomi: false };
-    committed.current = { black: fresh, white: fresh, byoyomi: byoyomiTime };
+    const black = snapshot ? { time: snapshot.blackTime, inByoyomi: Boolean(snapshot.isByoyomiBlack) } : fresh;
+    const white = snapshot ? { time: snapshot.whiteTime, inByoyomi: Boolean(snapshot.isByoyomiWhite) } : fresh;
+    committed.current = { black, white, byoyomi: byoyomiTime };
     turn.current = null;
     searchTimes.current.clear();
-    show('black', fresh);
-    show('white', fresh);
+    show('black', black);
+    show('white', white);
     setByoyomi(byoyomiTime);
   }, [show]);
 
@@ -109,12 +113,14 @@ export function useGameClock({ controller, player1Type, player2Type, gameOver, o
       turn.current = null;
       if (sameGame && record.current.ply === current.ply + 1) {
         const period = committed.current.byoyomi;
-        const after = clockAfter(committed.current[current.side], current.measured ?? performance.now() - current.startedAt, period);
+        const elapsed = current.measured ?? performance.now() - current.startedAt;
+        const after = clockAfter(committed.current[current.side], elapsed, period);
         if (after.expired) {
           expire(current.side);
           return;
         }
         committed.current[current.side] = clockForNextMove(after, period);
+        record.current.setElapsedMs(elapsed);
       }
       show(current.side, committed.current[current.side]);
     };

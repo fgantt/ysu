@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { InitialPositionSFEN } from 'tsshogi';
 import { listen, type EventCallback } from '@tauri-apps/api/event';
 import { StrictMode } from 'react';
+import { generateCSA, generateKIF, type GameData } from '../utils/gameFormats';
 
 vi.mock('./CandidateMovesHost', () => ({ CandidateMovesHost: () => null }));
 vi.mock('../utils/pieceThemes', async importOriginal => ({ ...await importOriginal<typeof import('../utils/pieceThemes')>(), getAvailablePieceThemes: vi.fn().mockResolvedValue([]) }));
@@ -15,7 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({ suc
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(), emit: vi.fn(), emitTo: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: { getByLabel: vi.fn().mockResolvedValue(null) } }));
-const saved = vi.hoisted(() => ({ game: null as null | { metadata: { result?: string } } }));
+const saved = vi.hoisted(() => ({ game: null as GameData | null }));
 vi.mock('./SaveGameModal', () => ({ default: (props: { gameData: typeof saved.game }) => { saved.game = props.gameData; return null; } }));
 vi.mock('../utils/audio', () => ({ playPieceMoveSound: vi.fn(), playCheckmateSound: vi.fn(), playDrawSound: vi.fn(), setSoundsEnabled: vi.fn(), setVolume: vi.fn() }));
 
@@ -118,6 +119,9 @@ describe('game clock', () => {
     answer('3c3d', 3000);
     await waitForGo(3);
     expect(goes()[2].command).toBe('go btime 1793000 wtime 1797000 byoyomi 10000');
+    const exported = generateKIF(saved.game!);
+    expect(exported).toContain('( 0:07/');
+    expect(exported).toContain('( 0:03/');
   }, 10000);
 
   it('does not charge an engine for a slow interface', async () => {
@@ -175,6 +179,7 @@ describe('game clock', () => {
     answer('7g7f', 72000);
     await findByText('Gote (Player 2) wins on time.');
     expect(saved.game?.metadata.result).toBe('0-1');
+    expect(generateCSA(saved.game!)).toContain('%TIME_UP');
   });
 
   it('forfeits an engine that never answers', async () => {

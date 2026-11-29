@@ -99,11 +99,13 @@ Scores are engine estimates, not win probabilities. The analysis tools normalize
 
 Supported formats serve different purposes:
 
-- **JSON:** application game data, including appearance and per-move clock snapshots when available.
-- **KIF:** Japanese game records.
-- **CSA:** Computer Shogi Association game records.
+- **JSON:** application game data, including imported game branches, comments, appearance, and per-move clock snapshots when available.
+- **KIF:** Japanese game records, including custom starting boards and hands, variations, comments, and move times to whole-second precision.
+- **CSA:** a single game line with its starting position, hands, comments, and whole-second move times. Games with variations must use KIF or JSON; the save dialog explains this before exporting.
 - **SFEN:** a single position, including side to move and pieces in hand; it does not preserve the played move history.
 - **Study JSON:** the full saved Variation Tree, imported and exported within the study tools. This is separate from a game's JSON format.
+
+Imports validate the complete record before replacing the current game. Playing engines are stopped, both players become human, and completed results stay completed. Known endings such as resignation, checkmate, timeout, and repetition use standard record notation. When only a result is known, optional Yggdrasil metadata preserves it without inventing an ending; other applications may ignore that metadata.
 
 **Export GIF** creates an animated replay from the current game. Saved games also have a GIF action in Load Game. Choose whether to include move history and clocks; clocks require recorded timing snapshots. Replays use the saved board and piece appearance when available, or the current appearance for older saves.
 

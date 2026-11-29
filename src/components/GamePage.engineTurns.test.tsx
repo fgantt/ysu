@@ -5,7 +5,8 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ShogiController } from '../usi/controller';
 import GamePage from './GamePage';
 import { invoke } from '@tauri-apps/api/core';
-import { InitialPositionSFEN } from 'tsshogi';
+import { InitialPositionSFEN, Record as ShogiRecord, exportKIF } from 'tsshogi';
+import { generateGame, parseGame } from '../utils/gameFormats';
 import { listen, type EventCallback } from '@tauri-apps/api/event';
 import { StrictMode } from 'react';
 import type { StudyGameBranch } from '../utils/studyGame';
@@ -55,6 +56,30 @@ describe('playing engine turn ownership', () => {
     vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : [] }));
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('loads and re-saves the complete imported tree, metadata, and result', async () => {
+    const source = ShogiRecord.newByUSI('position startpos moves 7g7f 3c3d') as ShogiRecord;
+    source.goto(1);
+    source.append(source.position.createMoveByUSI('8c8d')!);
+    source.current.comment = 'Keep this branch';
+    const game = parseGame(exportKIF(source), 'kif').data!;
+    game.metadata = { ...game.metadata, player1Name: 'Alice', player2Name: 'Bob', result: '1-0' };
+    localStorage.setItem('shogi-saved-games', JSON.stringify({ Imported: generateGame(game, 'kif') }));
+    const { controller } = await mountGame(InitialPositionSFEN.STANDARD, 'human', 'human');
+    fireEvent.click(screen.getByRole('button', { name: /Load Game/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(controller.getSessionSettings().gameOver).toBe(true));
+    expect(screen.queryByRole('heading', { name: 'Load Game' })).toBeNull();
+    expect(goes()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Save Game/ }));
+    fireEvent.change(screen.getByLabelText('Game Name:'), { target: { value: 'Round trip' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const restored = parseGame(JSON.parse(localStorage.getItem('shogi-saved-games')!)['Round trip'], 'json');
+    expect(restored.success, restored.error).toBe(true);
+    expect(restored.data?.moves).toEqual(['7g7f', '3c3d']);
+    expect(restored.data?.metadata).toMatchObject({ player1Name: 'Alice', player2Name: 'Bob', result: '1-0' });
+    expect(generateGame(restored.data!, 'kif')).toContain('Keep this branch');
+  });
 
   it('switches the live board and both trays into a shared scene without changing the position', async () => {
     const { controller, container } = await mountGame(InitialPositionSFEN.STANDARD, 'human', 'human');

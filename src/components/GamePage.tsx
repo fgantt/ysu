@@ -9,7 +9,7 @@ import { focusSecondaryPanel } from './SecondaryPanelFrame';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShogiController } from '../context/ShogiControllerContext';
-import { ImmutablePosition, Square, PieceType as TsshogiPieceType, isPromotableRank, Color } from 'tsshogi';
+import { ImmutablePosition, Move, Square, SpecialMoveType, PieceType as TsshogiPieceType, isPromotableRank, Color } from 'tsshogi';
 import { IsometricScene } from './IsometricScene';
 import Board, { BoardRef } from './Board';
 import CapturedPieces from './CapturedPieces';
@@ -36,7 +36,7 @@ import Clock from './Clock';
 import { getAvailablePieceThemes, AVAILABLE_PIECE_THEMES } from '../utils/pieceThemes';
 import { GameSettings } from '../types';
 import { loadWallpaperImages, loadBoardImages } from '../utils/imageLoader';
-import { GameFormat, GameData, gameResult, generateGame, detectFormat, parseGame } from '../utils/gameFormats';
+import { GameFormat, GameData, createGameRecord, gameDataFromRecord, gameResult, generateGame, detectFormat, parseGame } from '../utils/gameFormats';
 import { playPieceMoveSound, playCheckmateSound, playDrawSound, setSoundsEnabled, setVolume } from '../utils/audio';
 import { sendUsiCommand, parseBestMove, parseEngineInfo } from '../utils/tauriEngine';
 import { invoke } from '@tauri-apps/api/core';
@@ -200,6 +200,7 @@ const GamePage: React.FC<GamePageProps> = ({
   const [attackingPieces, setAttackingPieces] = useState<Square[]>([]);
   const [startColor, setStartColor] = useState<'black' | 'white'>('black');
   const [moves, setMoves] = useState<any[]>([]);
+  const importedMetadataRef = useRef<GameData['metadata']>({});
   const clockSnapshotsRef = useRef<NonNullable<GameData['clockSnapshots']>>([]);
   const lastClockSnapshotPlyRef = useRef(0);
   
@@ -1127,6 +1128,7 @@ const GamePage: React.FC<GamePageProps> = ({
     if (startGeneration !== playingGenerationRef.current) return;
     console.log('[handleStartGame] Called with settings:', settings);
     gameStartedAtRef.current = new Date().toISOString();
+    importedMetadataRef.current = {};
     clearUsiHistory();
     latestEvaluationRef.current.clear();
     setEvaluationPoints([]);
@@ -1726,61 +1728,64 @@ const GamePage: React.FC<GamePageProps> = ({
     setIsSaveModalOpen(false);
   };
 
-  const handleLoadGame = (name: string, _format: GameFormat) => {
+  const handleLoadGame = async (name: string, _format: GameFormat) => {
     const gameText = savedGames[name];
-    if (gameText) {
-      const format = detectFormat(gameText);
-      const parsed = format ? parseGame(gameText, format) : null;
-      if (parsed?.success && parsed.data) {
-        void handleLoadFromText(parsed.data);
-      } else {
-        console.error('Failed to load saved game:', parsed?.error || 'Unknown saved game format');
-      }
-    }
+    const format = gameText ? detectFormat(gameText) : null;
+    const parsed = format ? parseGame(gameText, format) : null;
+    if (!parsed?.success || !parsed.data) throw new Error(parsed?.error || 'Unknown saved game format');
+    await handleLoadFromText(parsed.data);
     setIsLoadModalOpen(false);
   };
 
   const handleLoadFromText = async (gameData: GameData) => {
-    try {
-      gameStartedAtRef.current = gameData.metadata.date || new Date().toISOString();
-      clockSnapshotsRef.current = gameData.clockSnapshots ? [...gameData.clockSnapshots] : [];
-      lastClockSnapshotPlyRef.current = gameData.clockSnapshots
-        ? Math.max(0, gameData.clockSnapshots.length - 1)
-        : 0;
-      const turn = gameData.position.split(' ')[1];
-      setStartColor(turn === 'w' ? 'white' : 'black');
-      
-      // Load the position first
-      await controller.loadSfen(gameData.position);
-      controller.getRecord().current.comment = gameData.metadata.comments?.[0] ?? '';
-      
-      // Apply all moves from the move history
-      if (gameData.moves && gameData.moves.length > 0) {
-        console.log('Applying moves:', gameData.moves);
-        for (let i = 0; i < gameData.moves.length; i++) {
-          const move = gameData.moves[i];
-          if (move !== 'resign') {
-            console.log(`Applying move ${i + 1}: ${move}`);
-            const success = controller.handleUserMove(move);
-            if (success) controller.getRecord().current.comment = gameData.metadata.comments?.[i + 1] ?? '';
-            if (!success) {
-              console.warn(`Failed to apply move ${i + 1}: ${move}`);
-              console.warn(`Current position SFEN: ${controller.getPosition().sfen}`);
-              break;
-            }
-          }
-        }
-      }
-      
-      console.log('Game loaded successfully with', gameData.moves?.length || 0, 'moves');
-    } catch (error) {
-      console.error('Failed to load game from text:', error);
+    // Build first: a malformed suffix must not replace the current game.
+    const validated = gameDataFromRecord(createGameRecord(gameData));
+    gameData = { ...gameData, ...validated, metadata: { ...gameData.metadata, ...validated.metadata } };
+    playingGenerationRef.current++;
+    const generation = playingGenerationRef.current;
+    playingMessagesSuspended.current = true;
+    gameplayReadyRef.current = false;
+    setGameplayReady(false);
+    turnSearchRef.current = null;
+    const stopped = await Promise.allSettled(activeEngineIds.map(engineId => invoke<CommandResponse>('stop_engine', { engineId })));
+    if (generation !== playingGenerationRef.current) throw new Error('Another game was started while this record was loading.');
+    if (stopped.some(result => result.status === 'rejected' || (!result.value.success && !result.value.message?.includes('Engine not found')))) {
+      throw new Error('A playing engine could not be stopped. The current record is unchanged. Retry loading or start a new game.');
     }
+    controller.setPlayerTypes('human', 'human');
+    controller.setRecommendationsEnabled(false);
+    controller.setDisableAutoEngineMove(true);
+    setPlayer1Type('human'); setPlayer2Type('human');
+    setPlayer1EngineId(null); setPlayer2EngineId(null); setActiveEngineIds([]);
+    setRecommendationsEnabled(false); setUseTauriEngine(false);
+    setThinkingMovePlayer1(null); setThinkingMovePlayer2(null);
+    setSelectedSquare(null); setSelectedCapturedPiece(null); setLegalMoves([]);
+    setCurrentRecommendation(null); setHighlightedCapturedPiece(null);
+    for (const search of candidateSearchRef.current.values()) if (!search.complete) thinkingHistoryStore.record(search, engineNamesRef.current.get(search.engineId) ?? search.engineId, 'game', 'stopped');
+    candidateSearchRef.current.clear(); setCandidateSearches([]);
+    latestEvaluationRef.current.clear(); setEvaluationPoints([]);
+    gameInitializedRef.current = true;
+    importedMetadataRef.current = gameData.metadata;
+    gameStartedAtRef.current = gameData.metadata.date || new Date().toISOString();
+    clockSnapshotsRef.current = gameData.clockSnapshots ? [...gameData.clockSnapshots] : [];
+    lastClockSnapshotPlyRef.current = Math.max(0, clockSnapshotsRef.current.length - 1);
+    const timing = gameData.metadata.timeControl;
+    const period = typeof timing === 'object' ? timing.byoyomi : 10 * 1000;
+    const snapshot = clockSnapshotsRef.current.at(-1) ?? (typeof timing === 'object'
+      ? { blackTime: timing.btime, whiteTime: timing.wtime } : undefined);
+    resetClock(30 * 60 * 1000, period, snapshot);
+    controller.setTimeControls(snapshot?.blackTime ?? 30 * 60 * 1000, snapshot?.whiteTime ?? 30 * 60 * 1000, period);
+    setStartColor(gameData.position.split(' ')[1] === 'w' ? 'white' : 'black');
+    const result = gameData.metadata.result;
+    setWinner(result === '1-0' ? 'player1' : result === '0-1' ? 'player2' : result === '1/2-1/2' ? 'draw' : null);
+    setIsGameOverDialogDismissed(true);
+    controller.loadGame(gameData);
   };
 
   // Memoize game data to prevent excessive re-renders
   const currentGameData = useMemo((): GameData => {
     const record = controller.getRecord();
+    const recordData = gameDataFromRecord(record);
     const playerName = (isSente: boolean) => {
       const type = isSente ? player1Type : player2Type;
       const runtimeId = isSente ? player1EngineId : player2EngineId;
@@ -1788,17 +1793,26 @@ const GamePage: React.FC<GamePageProps> = ({
       return runtimeId ? (engineNames.get(runtimeId) || 'Engine') : 'Engine';
     };
     
-    // Extract USI moves - based on how MoveLog component accesses them
-    const moves = record.moves.map((m: any) => m.move?.usi || '').filter(Boolean);
+    const moveCount = record.moves.filter(node => node.move instanceof Move).length;
+    const importedResult = importedMetadataRef.current.result;
+    const endings: Partial<Record<typeof endgameType, SpecialMoveType>> = {
+      checkmate: SpecialMoveType.MATE, resignation: SpecialMoveType.RESIGN,
+      timeout: SpecialMoveType.TIMEOUT, repetition: SpecialMoveType.REPETITION_DRAW,
+      ...(winner === 'draw' ? { impasse: SpecialMoveType.IMPASS } : {}),
+    };
+    const termination = winner && (!importedResult || importedResult === 'ongoing')
+      ? endings[endgameType] : recordData.metadata.termination;
     
     return {
-      position: record.initialPosition?.sfen ?? record.first?.sfen ?? controller.getPosition().sfen,
-      moves: moves,
+      ...recordData,
       metadata: {
+        ...recordData.metadata,
+        ...importedMetadataRef.current,
         date: gameStartedAtRef.current,
-        player1Name: playerName(true),
-        player2Name: playerName(false),
-        result: gameResult(winner),
+        player1Name: importedMetadataRef.current.player1Name ?? playerName(true),
+        player2Name: importedMetadataRef.current.player2Name ?? playerName(false),
+        result: winner ? gameResult(winner) : recordData.metadata.result,
+        termination,
         comments: record.moves.map(node => node.comment),
       },
       appearance: {
@@ -1806,11 +1820,11 @@ const GamePage: React.FC<GamePageProps> = ({
         pieceThemeType: pieceLabelType,
         notation: notation as 'western' | 'kifu' | 'usi' | 'csa',
       },
-      clockSnapshots: clockSnapshotsRef.current.length === moves.length + 1
+      clockSnapshots: clockSnapshotsRef.current.length === moveCount + 1
         ? [...clockSnapshotsRef.current]
         : undefined,
     };
-  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner]);
+  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType]);
 
   const prepareStudyImport = (branch: StudyGameBranch) => {
     setStudyImport({ ...branch, moves: [...branch.moves], comments: [...branch.comments] });
@@ -1858,6 +1872,7 @@ const GamePage: React.FC<GamePageProps> = ({
       setStartColor(studyImport.rootSfen.split(' ')[1] === 'w' ? 'white' : 'black');
       gameInitializedRef.current = true;
       gameStartedAtRef.current = new Date().toISOString();
+      importedMetadataRef.current = {};
       clockSnapshotsRef.current = Array.from({ length: studyImport.moves.length + 1 }, () => ({ blackTime: 30 * 60 * 1000, whiteTime: 30 * 60 * 1000, isByoyomiBlack: false, isByoyomiWhite: false }));
       lastClockSnapshotPlyRef.current = studyImport.moves.length;
       for (const search of candidateSearchRef.current.values()) if (!search.complete) thinkingHistoryStore.record(search, engineNamesRef.current.get(search.engineId) ?? search.engineId, 'game', 'stopped');

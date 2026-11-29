@@ -6,8 +6,8 @@ import GameGifExportDialog from './GameGifExportDialog';
 interface LoadGameModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoad: (name: string, format: GameFormat) => void;
-  onLoadFromText: (gameData: GameData) => void;
+  onLoad: (name: string, format: GameFormat) => void | Promise<void>;
+  onLoadFromText: (gameData: GameData) => void | Promise<void>;
   onDelete: (name: string) => void;
   savedGames: { [key: string]: string };
   savedReplayMetadata: { [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots'> };
@@ -29,6 +29,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
   const [importFormat, setImportFormat] = useState<GameFormat>('sfen');
   const [autoDetect, setAutoDetect] = useState(true);
   const [parseError, setParseError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [gifExport, setGifExport] = useState<{ name: string; data: GameData } | null>(null);
 
   const handleGifExport = (name: string) => {
@@ -52,12 +53,26 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
     setGifExport({ name, data: parsed.data });
   };
 
-  const handleImport = () => {
+  const handleLoadSaved = async (name: string) => {
+    setLoading(true);
+    setParseError(null);
+    try {
+      await onLoad(name, 'sfen');
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImport = async () => {
+    if (loading) return;
     if (!importText.trim()) {
       setParseError('Please enter game data');
       return;
     }
 
+    setLoading(true);
     try {
       const detectedFormat = autoDetect ? detectFormat(importText) : importFormat;
       if (!detectedFormat) {
@@ -69,7 +84,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
       console.log('Parse result:', result);
       if (result.success && result.data) {
         console.log('Game data:', result.data);
-        onLoadFromText(result.data);
+        await onLoadFromText(result.data);
         setImportText('');
         setParseError(null);
         onClose();
@@ -78,6 +93,8 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
       }
     } catch (error) {
       setParseError(`Error parsing game: ${error}`);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -141,7 +158,7 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                     <li key={name} className="saved-game-item">
                       <span>{name}</span>
                       <div className="buttons">
-                        <button onClick={() => onLoad(name, 'sfen')}>Load</button>
+                        <button onClick={() => void handleLoadSaved(name)} disabled={loading}>Load</button>
                         <button onClick={() => handleGifExport(name)} title="Create an animated replay">GIF</button>
                         <button onClick={() => onDelete(name)}>Delete</button>
                       </div>
@@ -213,13 +230,9 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
                 />
               </div>
 
-              {parseError && (
-                <div className="parse-error">
-                  <strong>Error:</strong> {parseError}
-                </div>
-              )}
             </>
           )}
+          {parseError && <div className="parse-error" role="alert"><strong>Error:</strong> {parseError}</div>}
         </div>
 
         <div className="load-game-modal-footer">
@@ -227,8 +240,8 @@ const LoadGameModal: React.FC<LoadGameModalProps> = ({
             Cancel
           </button>
           {activeTab === 'import' && (
-            <button className="import-button" onClick={handleImport}>
-              Import Game
+            <button className="import-button" onClick={() => void handleImport()} disabled={loading}>
+              {loading ? 'Loading…' : 'Import Game'}
             </button>
           )}
         </div>

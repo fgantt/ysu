@@ -1,4 +1,5 @@
 import { createStudyGameRecord } from '../utils/studyGame';
+import { createGameRecord, recordResult, type GameData } from '../utils/gameFormats';
 import { Record, InitialPositionSFEN, Move, ImmutablePosition, Square, PieceType as TsshogiPieceType, Color } from 'tsshogi';
 import { EventEmitter } from '../utils/events';
 
@@ -300,6 +301,7 @@ export class ShogiController extends EventEmitter {
   }
 
   public handleUserMove(usiMove: string): boolean {
+    if (this.gameOver) return false;
     console.log('handleUserMove called with:', usiMove);
     const moveResult = this.applyMove(usiMove);
     if (moveResult) {
@@ -445,6 +447,22 @@ export class ShogiController extends EventEmitter {
     this.emitStateChanged();
   }
 
+  public loadGame(game: GameData): void {
+    const next = createGameRecord(game);
+    const result = game.metadata.result ?? recordResult(next);
+    // Validate the entire tree before replacing the live record.
+    this.record = next;
+    this.gameOver = result !== 'ongoing';
+    this.currentRecommendation = null;
+    this.positionHistory.clear();
+    for (const node of next.moves) {
+      if (node.ply !== 0 && !(node.move instanceof Move)) continue;
+      this.positionHistory.set(node.sfen, (this.positionHistory.get(node.sfen) ?? 0) + 1);
+    }
+    next.goto(next.length);
+    this.emitStateChanged();
+  }
+
   public quit(): void {
     // Clean up controller state
     this.positionHistory.clear();
@@ -556,6 +574,7 @@ export class ShogiController extends EventEmitter {
   }
 
   private checkEndgameConditions(): void {
+    if (this.gameOver) return;
     console.log('[CONTROLLER] Checking endgame conditions...');
     
     const currentPosition = this.record.position;
