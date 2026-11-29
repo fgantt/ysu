@@ -67,6 +67,12 @@ Save preview lines into a persistent local study, revisit branches, add comments
 
 **Load selected branch as game…** lets you continue a study line on the main board. The replacement dialog offers a current-game backup. Replacement starts both sides as human, disables hints, and resets clocks to 30 minutes; the other study branches stay saved.
 
+### Visual position editor
+
+Choose **Edit position…** in Candidate Moves or Continuation Board to start a draft from the shared analysis target. Place pieces for either side, use promoted pieces, move or remove pieces, change their side, and edit both hands and the side to move. Standard, empty, and one-king tsume templates are available, along with undo and redo. Keyboard users can reach every square and control through its label. The draft stays fixed while live play and analysis selection change.
+
+**Use position for analysis** selects the diagram for Candidate Moves, Mate Search, and Engine Comparison; choose a search in those tools when ready. **Save position to study** adds a persistent starting position to the Variation Tree. Both actions leave the running game unchanged. Setup checks cover physical piece counts, duplicate kings, doubled pawns, immobile unpromoted pieces, and an invalid turn. One-king tsume is supported. **SFEN import / export** transfers a draft; import changes only the editor, and export uses move number 1. Save a study to retain and annotate the diagram.
+
 ### Mate Search
 
 Use an engine's dedicated mate-search support to search for a forced checking mate from the current position or a custom SFEN. Stop a search, preview a returned line, inspect the raw engine reply, and download the result and settings.

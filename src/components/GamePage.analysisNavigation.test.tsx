@@ -52,6 +52,25 @@ async function mountGame() {
 }
 
 describe('Connected analysis navigation', () => {
+  it('sends a composed tsume directly to analysis and study while keeping the running game unchanged', async () => {
+    const controller = await mountGame();
+    const liveSfen = controller.getPosition().sfen;
+    const liveMoves = controller.getRecord().moves.map(node => node.move);
+    const spawnedBeforeEditing = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine').length;
+    const candidates = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    fireEvent.click(candidates.getByRole('button', { name: 'Edit position…' }));
+    fireEvent.click(candidates.getByRole('button', { name: 'Tsume template' }));
+    fireEvent.click(candidates.getByRole('button', { name: 'Use position for analysis' }));
+    expect(analysis.onAction).not.toHaveBeenCalled();
+    fireEvent.click(candidates.getByRole('button', { name: 'Analyze position' }));
+    expect(analysis.onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'start', rootSfen: InitialPositionSFEN.TSUME_SHOGI }));
+    fireEvent.click(candidates.getByRole('button', { name: 'Save position to study' }));
+    const saved = JSON.parse(localStorage.getItem('shogi-variation-study')!);
+    expect(saved.roots[0]).toMatchObject({ sfen: InitialPositionSFEN.TSUME_SHOGI, move: null, children: [] });
+    expect(controller.getPosition().sfen).toBe(liveSfen);
+    expect(controller.getRecord().moves.map(node => node.move)).toEqual(liveMoves);
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine')).toHaveLength(spawnedBeforeEditing);
+  });
   it('opens saved analysis even when no engines are installed or enabled', async () => {
     vi.mocked(invoke).mockResolvedValue({ success: true, data: [] });
     const controller = await mountGame();

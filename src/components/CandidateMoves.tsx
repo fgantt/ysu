@@ -15,6 +15,8 @@ import type { ReviewEngineChoice } from './GameReview';
 import type { AnalysisAction, AnalysisState } from '../usi/analysisSession';
 import { AnalysisArchivePanel, type ArchiveAction } from './AnalysisArchive';
 import type { ArchiveSnapshot } from '../utils/analysisArchive';
+import { PositionEditorLauncher } from './PositionEditor';
+import type { PositionEditorAction } from '../utils/positionEditor';
 
 export interface CandidatePayload {
   analysisArchive?: ArchiveSnapshot;
@@ -40,7 +42,7 @@ export interface CandidatePayload {
   analysis?: AnalysisState;
   analysisEngines?: Array<{ id: string; name: string; maxCandidates: number }>;
 }
-interface Props { payload: CandidatePayload; isVisible: boolean; onToggle: () => void; onDock?: () => void; onPopOut?: () => void; externalWindow?: boolean; onArchiveAction?: (action: ArchiveAction) => void; onAnalysisAction?: (action: AnalysisAction) => void; onContinuationChange?: (value: ContinuationState, select?: boolean) => void; onFollowLive?: () => void; onDetachContinuation?: () => void; onEmbedContinuation?: () => void }
+interface Props { payload: CandidatePayload; isVisible: boolean; onToggle: () => void; onDock?: () => void; onPopOut?: () => void; externalWindow?: boolean; onPositionAction?: (action: PositionEditorAction) => void; onArchiveAction?: (action: ArchiveAction) => void; onAnalysisAction?: (action: AnalysisAction) => void; onContinuationChange?: (value: ContinuationState, select?: boolean) => void; onFollowLive?: () => void; onDetachContinuation?: () => void; onEmbedContinuation?: () => void }
 
 function AnalysisControls({ payload, onAction, onFollowLive }: { payload: CandidatePayload; onAction: (action: AnalysisAction) => void; onFollowLive?: () => void }) {
   const engines = payload.analysisEngines ?? [];
@@ -83,7 +85,7 @@ function AnalysisControls({ payload, onAction, onFollowLive }: { payload: Candid
   </section>;
 }
 
-export function CandidateMoves({ payload, isVisible, onToggle, onDock, onPopOut, externalWindow = false, onAnalysisAction, onArchiveAction, onContinuationChange, onFollowLive, onDetachContinuation, onEmbedContinuation }: Props) {
+export function CandidateMoves({ payload, isVisible, onToggle, onDock, onPopOut, externalWindow = false, onAnalysisAction, onArchiveAction, onPositionAction, onContinuationChange, onFollowLive, onDetachContinuation, onEmbedContinuation }: Props) {
   const [localContinuation, setLocalContinuation] = useState<ContinuationState | null>(null);
   const continuation = onContinuationChange ? payload.continuation : localContinuation;
   const setContinuation = (value: ContinuationState, select = true) => {
@@ -102,6 +104,7 @@ export function CandidateMoves({ payload, isVisible, onToggle, onDock, onPopOut,
     <div className="usi-monitor-header"><h3>Candidate Moves</h3><SecondaryWindowControls title="Candidate Moves" onDock={onDock} onPopOut={onPopOut} onHide={onToggle} externalWindow={externalWindow} /></div>
     <div className="candidate-content"><AnalysisInstructions guide="candidates" />
       {onAnalysisAction && <AnalysisControls payload={payload} onAction={onAnalysisAction} onFollowLive={onFollowLive} />}
+      {onPositionAction && <PositionEditorLauncher initialSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} gameId={payload.analysisArchive?.archive.gameId} pieceThemeType={payload.pieceThemeType} onAction={onPositionAction} />}
       {payload.analysisArchive && onArchiveAction && <AnalysisArchivePanel snapshot={payload.analysisArchive} error={payload.archiveError} onAction={onArchiveAction} />}
       <p>Positive scores favor Sente; negative scores favor Gote. Japanese notation is shown alongside USI. Select a line to preview it.</p>
       {!payload.searches.some(search => search.lines.length) && <p role="status">{payload.analysis?.status === 'complete' ? 'The engine completed without reporting a continuation. Try another engine or position.' : 'Waiting for an engine to report a continuation. More candidates appear when the engine’s MultiPV setting is enabled.'}</p>}

@@ -15,6 +15,7 @@ export function CandidateMovesWindow() {
   return <main className="usi-monitor-window"><CandidateMoves payload={payload}
     onContinuationChange={(value, select) => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-change', value, select, expectedKey: payload.continuation ? continuationKey(payload.continuation) : null }).catch(console.error)}
     onArchiveAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)}
+    onPositionAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)}
     onFollowLive={() => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'follow-live' }).catch(console.error)}
     onDetachContinuation={() => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-detach' }).catch(console.error)}
     onEmbedContinuation={() => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-embed' }).catch(console.error)}

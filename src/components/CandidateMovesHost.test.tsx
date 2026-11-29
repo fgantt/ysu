@@ -369,3 +369,41 @@ it('opens a shared history selection and rejects stale native start and playback
   act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'continuation-step', step: 2, key: continuationKey(selection) } }));
   expect(props.onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ step: 2 }));
 });
+
+it('uses edited positions for analysis and persistent study roots without starting an engine automatically', async () => {
+  const archiveOwner = { gameId: crypto.randomUUID(), record };
+  const props = { payload, record, archiveOwner, engines: [analysisEngine], isVisible: true, onToggle: vi.fn(), onDismiss: vi.fn() };
+  const view = render(<CandidateMovesHost {...props} />);
+  await act(async () => { await Promise.resolve(); });
+  const sfen = '4k4/9/4G4/9/9/9/9/9/4K4 b G 1';
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'position-editor-use', gameId: archiveOwner.gameId, destination: 'analysis', sfen } }));
+  expect(view.getByTestId('preview-position')).toHaveTextContent(sfen);
+  expect(analysisAction).not.toHaveBeenCalled();
+  expect(localStorage.getItem(VARIATION_STORAGE_KEY)).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: sfen }));
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'position-editor-use', gameId: archiveOwner.gameId, destination: 'study', sfen } }));
+  const saved = JSON.parse(localStorage.getItem(VARIATION_STORAGE_KEY)!);
+  expect(saved.roots).toHaveLength(1);
+  expect(saved.roots[0]).toMatchObject({ sfen, source: 'Position editor', move: null, children: [] });
+  expect(saved.selectedId).toBe(saved.roots[0].id);
+  expect(record.moves).toEqual(['7g7f']);
+  expect(payload.currentSfen).toBe(InitialPositionSFEN.STANDARD);
+  fireEvent.click(view.getByRole('button', { name: 'Undo tree edit' }));
+  expect(JSON.parse(localStorage.getItem(VARIATION_STORAGE_KEY)!).roots).toEqual([]);
+});
+
+it('rejects invalid compositions and editor drafts belonging to another game through native actions', async () => {
+  const archiveOwner = { gameId: crypto.randomUUID(), record };
+  const onSelectionChange = vi.fn();
+  const view = render(<CandidateMovesHost payload={{ ...payload, searches: [] }} record={record} archiveOwner={archiveOwner} onSelectionChange={onSelectionChange} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  const request = { type: 'position-editor-use', destination: 'study', sfen: InitialPositionSFEN.TSUME_SHOGI };
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { ...request, gameId: 'old-game' } }));
+  expect(view.getByRole('alert')).toHaveTextContent('earlier game');
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { ...request, gameId: archiveOwner.gameId, sfen: InitialPositionSFEN.EMPTY } }));
+  expect(view.getByRole('alert')).toHaveTextContent('Add a king');
+  expect(onSelectionChange).not.toHaveBeenCalled();
+  expect(localStorage.getItem(VARIATION_STORAGE_KEY)).toBeNull();
+});

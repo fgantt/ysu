@@ -1,4 +1,5 @@
 import { AnalysisArchivePanel } from './AnalysisArchive';
+import { PositionEditorLauncher } from './PositionEditor';
 import { emitTo } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDynamicTheme } from '../hooks/useDynamicTheme';
@@ -37,6 +38,8 @@ export function AnalysisAuxiliaryWindow({ kind }: { kind: 'thinking' | 'continua
     /> : <p>Waiting for the game snapshot.</p> : <>
       <button onClick={() => { void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-embed' }).then(close).catch(console.error); }}>Reattach to Candidate Moves</button>
       {payload.continuation && <ContinuationBoard onAddMove={move => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'variation-board-add', ...move }).catch(console.error)} value={payload.continuation} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} onStep={step => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-step', step, key: continuationKey(payload.continuation!) }).catch(console.error)} />}
+      <PositionEditorLauncher initialSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} gameId={payload.analysisArchive?.archive.gameId} pieceThemeType={payload.pieceThemeType} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />
+      {payload.targetError && <p role="alert">{payload.targetError}</p>}
       {payload.analysisArchive && <AnalysisArchivePanel snapshot={payload.analysisArchive} error={payload.archiveError} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />}
       <VariationTree canLoadGame={payload.canLoadStudyGame} study={payload.variationStudy ?? emptyStudy()} continuation={payload.continuation} error={payload.variationError} canUndo={payload.variationCanUndo} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />
     </>}

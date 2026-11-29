@@ -3,6 +3,8 @@ import { analysisArchiveStore } from '../utils/analysisArchive';
 import type { ArchiveOwner } from '../utils/analysisProvenance';
 import { AnalysisArchivePanel, type ArchiveAction } from './AnalysisArchive';
 import { recordSelection } from '../utils/analysisWorkspace';
+import { PositionEditorLauncher } from './PositionEditor';
+import { validatedEditorSfen, type PositionEditorAction } from '../utils/positionEditor';
 import { analysisTarget, selectedRecordPly, selectedVariationId, selectionSfen } from '../utils/analysisWorkspace';
 import { useThinkingHistory } from '../hooks/useThinkingHistory';
 import { thinkingHistoryStore, type ThinkingAction } from '../utils/thinkingHistory';
@@ -204,6 +206,22 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       setArchiveError('');
     } catch (error) { setArchiveError(error instanceof Error ? error.message : 'Could not update saved analysis.'); }
   };
+  const positionAction = (action: PositionEditorAction) => {
+    try {
+      if (action.gameId !== archiveOwner?.gameId) throw new Error('This editor draft belongs to an earlier game. Reopen the editor for this game.');
+      if (!['analysis', 'study'].includes(action.destination)) throw new Error('Choose analysis or study for the edited position.');
+      const sfen = validatedEditorSfen(action.sfen);
+      if (action.destination === 'study') {
+        const next = saveVariation(variationStudy, sfen, [], 'Position editor');
+        setVariationHistory(values => [...values.slice(-19), variationStudy]);
+        setVariationStudy(next); setVariationError('');
+        try { localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(next)); }
+        catch { setVariationError('The study is available in this session, but local storage could not save it. Export JSON to keep a copy.'); }
+      }
+      updateContinuation({ rootSfen: sfen, moves: [], step: 0, pinned: true, source: 'Position editor' });
+      setDetached(true); setTargetError('');
+    } catch (error) { setTargetError(error instanceof Error ? error.message : 'Could not use the edited position.'); }
+  };
   const analysisHandler = useRef<(action: AnalysisAction) => void>(() => {});
   analysisHandler.current = action => {
     if (action.type === 'start' && (!target.sfen || action.rootSfen !== target.sfen || (action.targetKey !== undefined && action.targetKey !== target.key))) {
@@ -221,7 +239,8 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   }, []);
   const auxiliaryHandler = useRef<(action: AuxiliaryAction) => void>(() => {});
   auxiliaryHandler.current = action => {
-    if (action.type.startsWith('archive-')) archiveAction(action as ArchiveAction);
+    if (action.type === 'position-editor-use') positionAction(action);
+    else if (action.type.startsWith('archive-')) archiveAction(action as ArchiveAction);
     else if (action.type === 'thinking-clear' || action.type === 'thinking-preview') thinkingAction(action);
     else if (action.type === 'mate-start' || action.type === 'mate-stop') mate.onAction(action);
     else if (action.type === 'comparison-start' || action.type === 'comparison-stop') comparison.onAction(action as ComparisonAction);
@@ -274,12 +293,14 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     <section hidden={poppedOut || !isVisible} className="secondary-panel-dock" aria-label="Candidate Moves panel">
 
               <SecondaryPanelFrame id="candidates" active={isVisible && !poppedOut}>{(floating, dock) =>
-          <CandidateMoves payload={analysisPayload} onArchiveAction={archiveAction} onAnalysisAction={handleAnalysisAction} onContinuationChange={updateContinuation} onFollowLive={followLive} onDetachContinuation={detach} onEmbedContinuation={embed} isVisible onToggle={onToggle} onDock={floating ? dock : undefined} onPopOut={() => void popOut()} />
+          <CandidateMoves payload={analysisPayload} onPositionAction={positionAction} onArchiveAction={archiveAction} onAnalysisAction={handleAnalysisAction} onContinuationChange={updateContinuation} onFollowLive={followLive} onDetachContinuation={detach} onEmbedContinuation={embed} isVisible onToggle={onToggle} onDock={floating ? dock : undefined} onPopOut={() => void popOut()} />
         }</SecondaryPanelFrame>
       {error && <p role="alert">{error}</p>}
     </section>
     <AnalysisPanelHost visible={detached} onReturn={detach} config={CONTINUATION_CONFIG} payload={analysisPayload} onDismiss={dismissContinuation}>
       <button onClick={embed}>Reattach to Candidate Moves</button>{continuation && <ContinuationBoard value={continuation} onAddMove={move => variationAction({ type: 'variation-board-add', ...move })} onStep={step => updateContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />}
+      <PositionEditorLauncher initialSfen={target.sfen} gameId={archiveOwner?.gameId} pieceThemeType={payload.pieceThemeType} onAction={positionAction} />
+      {targetError && <p role="alert">{targetError}</p>}
       {archiveSnapshot && <AnalysisArchivePanel snapshot={archiveSnapshot} error={archiveError} onAction={archiveAction} />}
       <VariationTree canLoadGame={Boolean(onLoadStudyGame)} study={displayedStudy} continuation={continuation} error={variationError} canUndo={variationHistory.length > 0} onAction={variationAction} />
     </AnalysisPanelHost>

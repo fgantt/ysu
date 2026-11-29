@@ -28,6 +28,10 @@ OS-level Evaluation resize, USI Return, prolonged engine reuse, full mate-search
 
 Automated tests cover per-game isolation, captured options and engine metadata, partial reviews and mate outcomes, JSON portability, local KIF save associations, recovery, storage failures, and archive access without enabled engines. Native manual coverage remains pending for archive notes and candidate previews in popped-out windows, reopening after a full application restart, and backup recovery with the desktop storage backend.
 
+### Position editor follow-up — November 28, 2026
+
+Automated tests cover composition tools, promotion, both hands, turn selection, setup validation, SFEN transfer, undo/redo, stable drafts, selection for analysis, study persistence, and rejection of stale native actions. They also verify that the running game stays unchanged and selecting a position does not start an engine. Manual coverage remains pending for theme rendering and keyboard use in native Candidate Moves and Continuation Board windows, and engine execution from a composed tsume.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:
