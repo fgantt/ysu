@@ -5,16 +5,16 @@ import { ENGLISH_NAMES } from '../utils/pieceMaps';
 import SvgPiece from './SvgPiece';
 import './PositionEditor.css';
 
-interface Props { initialSfen: string; gameId?: string; pieceThemeType?: string; onAction: (action: PositionEditorAction) => void }
+interface Props { initialSfen: string; gameId?: string; workspaceKey?: string; pieceThemeType?: string; onAction: (action: PositionEditorAction) => void }
 export function PositionEditorLauncher(props: Props) {
-  const [draft, setDraft] = useState<{ sfen: string; gameId?: string } | null>(null);
+  const [draft, setDraft] = useState<{ sfen: string; gameId?: string; workspaceKey?: string } | null>(null);
   return <div className="position-editor-launcher">
-    {!draft ? <button onClick={() => setDraft({ sfen: props.initialSfen, gameId: props.gameId })}>Edit position…</button>
-      : <PositionEditor {...props} initialSfen={draft.sfen} gameId={draft.gameId} onClose={() => setDraft(null)} />}
+    {!draft ? <button onClick={() => setDraft({ sfen: props.initialSfen, gameId: props.gameId, workspaceKey: props.workspaceKey })}>Edit position…</button>
+      : <PositionEditor {...props} workspaceKey={draft.workspaceKey} initialSfen={draft.sfen} gameId={draft.gameId} onClose={() => setDraft(null)} />}
   </div>;
 }
 
-export function PositionEditor({ initialSfen, gameId, pieceThemeType, onAction, onClose }: Props & { onClose: () => void }) {
+export function PositionEditor({ initialSfen, gameId, workspaceKey, pieceThemeType, onAction, onClose }: Props & { onClose: () => void }) {
   const [position, setPosition] = useState(() => {
     try { return parseEditorSfen(initialSfen); } catch { return Position.newBySFEN(InitialPositionSFEN.STANDARD)!; }
   });
@@ -49,7 +49,7 @@ export function PositionEditor({ initialSfen, gameId, pieceThemeType, onAction, 
   };
   const usePosition = (destination: PositionEditorAction['destination']) => {
     if (issues.length) return;
-    onAction({ type: 'position-editor-use', sfen: position.sfen, destination, gameId });
+    onAction({ type: 'position-editor-use', sfen: position.sfen, destination, gameId, ...(workspaceKey === undefined ? {} : { workspaceKey }) });
   };
   return <section className="position-editor" aria-label="Position editor">
     <div className="position-editor-heading"><h4>Position editor</h4><button onClick={onClose}>Close editor</button></div>

@@ -12,6 +12,8 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 4. **Visual position editor.** Candidate Moves and Continuation Board provide palette placement, promotion, movement/removal/ownership tools, hands, turn selection, templates, undo/redo, and SFEN transfer. Validated diagrams go directly to analysis or a saved study root. One-king tsume is supported. The live game stays unchanged.
 5. **Mistake retry exercises.** Reviewed moves with legal best lines become hidden-solution exercises, with board/USI answers, drops and promotions. Saved first moves work offline; alternatives use fresh equal-budget best/restricted comparisons with frozen settings and a 50 cp acceptance tolerance. Inconclusive checks are not wrong answers. Engine response playback, explicit solution reveal, assisted-attempt handling, saved personal exercises/progress, and training JSON backup/import are delivered. Practice exposes the library independently of a game. Limits: 100 exercises, 2 MB.
 
+6. **Study organization and annotations.** Independent named studies and chapters, study tags/name filtering, chapter and sibling order, per-position bookmarks/tags/glyphs and saved colored arrows/circles are delivered. Legacy single-tree data migrates into a default chapter. Library JSON transfers all chapters and annotations; chapter JSON and per-root KIF remain supported. Main-owned native actions reject earlier chapter contexts. Limits: 20 studies, 20 chapters each, 10000 positions, 2 MB total.
+
 ## Existing tools retained and connected
 
 - Candidate Moves: up to five advertised MultiPV lines, score bounds/mate labels, captured roots, pinned previews, optional reusable engine process, conservative temporary options, and explicit release/idle cleanup.
@@ -25,7 +27,7 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 ## Remaining priorities
 
-6. **Organize and annotate studies:** named studies and chapters, bookmarks, tags, move glyphs, branch ordering, saved arrows/circles.
+
 7. **Opening and position exploration:** local repertoires and position search; move statistics require a real identified dataset.
 8. **Richer search controls:** expose existing depth/node infrastructure more broadly; controlled unlimited and selected-move analysis.
 9. **Library and batch jobs:** search/filter imported games, queue reviews and tsume, skip finished work and resume interrupted jobs.

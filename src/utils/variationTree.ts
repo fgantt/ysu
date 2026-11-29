@@ -1,6 +1,7 @@
 import { Position, Record as ShogiRecord, exportKIF } from 'tsshogi';
+import { validAnnotations, type PositionAnnotations } from './studyAnnotations';
 
-export interface VariationNode { id: string; move: string | null; sfen: string; source?: string; comment?: string; children: VariationNode[] }
+export interface VariationNode extends PositionAnnotations { id: string; move: string | null; sfen: string; source?: string; comment?: string; children: VariationNode[] }
 export interface VariationStudy { version: 1; roots: VariationNode[]; selectedId: string | null }
 export const VARIATION_STORAGE_KEY = 'shogi-variation-study';
 export const emptyStudy = (): VariationStudy => ({ version: 1, roots: [], selectedId: null });
@@ -81,6 +82,7 @@ export function parseVariationStudy(text: string): VariationStudy {
     }
     if (!position || node.sfen !== position.sfen) throw new Error('Study position does not match its moves.');
     if (node.comment !== undefined && (typeof node.comment !== 'string' || node.comment.length > 10000)) throw new Error('Invalid or oversized position comment.');
+    if (!validAnnotations(node as PositionAnnotations)) throw new Error('Invalid position annotations.');
     const moves = new Set<unknown>();
     const children = node.children.map(child => {
       const parsed = visit(child, position, depth + 1);
@@ -88,7 +90,9 @@ export function parseVariationStudy(text: string): VariationStudy {
       moves.add(parsed.move);
       return parsed;
     });
-    return { comment: node.comment as string | undefined, id: node.id, move: node.move as string | null, sfen: position.sfen, source: typeof node.source === 'string' ? node.source.slice(0, 300) : undefined, children };
+    const annotations: PositionAnnotations = {};
+    for (const key of ['bookmark', 'tags', 'glyph', 'marks'] as const) if (node[key] !== undefined) Object.assign(annotations, { [key]: node[key] });
+    return { ...annotations, comment: node.comment as string | undefined, id: node.id, move: node.move as string | null, sfen: position.sfen, source: typeof node.source === 'string' ? node.source.slice(0, 300) : undefined, children };
   };
   const roots = data.roots.map((root: unknown) => visit(root, null, 0));
   if (new Set(roots.map((root: VariationNode) => root.sfen)).size !== roots.length) throw new Error('Duplicate starting position.');
@@ -103,6 +107,29 @@ export function commentVariation(study: VariationStudy, id: string, comment: str
   const update = (nodes: VariationNode[]): VariationNode[] => nodes.map(node => ({ ...node, comment: node.id === id ? comment : node.comment, children: update(node.children) }));
   const next = { ...study, roots: update(study.roots) };
   if (JSON.stringify(next).length > 2_000_000) throw new Error('Study file is too large. Shorten this comment before saving.');
+  return next;
+}
+
+export function annotateVariation(study: VariationStudy, id: string, annotations: PositionAnnotations): VariationStudy {
+  if (!validAnnotations(annotations)) throw new Error('Invalid position annotations.');
+  if (!variationPath(study, id)) throw new Error('The selected position no longer exists.');
+  const next: VariationStudy = JSON.parse(JSON.stringify(study));
+  const node = variationPath(next, id)!.at(-1)!;
+  for (const key of ['bookmark', 'tags', 'glyph', 'marks'] as const) {
+    if (annotations[key] !== undefined) Object.assign(node, { [key]: JSON.parse(JSON.stringify(annotations[key])) });
+  }
+  return parseVariationStudy(JSON.stringify(next));
+}
+
+export function reorderVariation(study: VariationStudy, id: string, offset: number): VariationStudy {
+  if (offset !== -1 && offset !== 1) throw new Error('Choose an adjacent branch position.');
+  const next: VariationStudy = JSON.parse(JSON.stringify(study));
+  const path = variationPath(next, id);
+  if (!path) throw new Error('This branch no longer exists.');
+  const siblings = path.length === 1 ? next.roots : path.at(-2)!.children;
+  const index = siblings.findIndex(node => node.id === id); const target = index + offset;
+  if (target < 0 || target >= siblings.length) return study;
+  [siblings[index], siblings[target]] = [siblings[target], siblings[index]];
   return next;
 }
 

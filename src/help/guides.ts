@@ -1,4 +1,14 @@
 export const analysisGuides = {
+  studies: {
+    title: 'Using Studies and Chapters',
+    steps: [
+      'Open Continuation Board / Variation Tree. Studies and chapters selects a named study and its chapter; Manage studies and chapters creates, renames, tags, or removes them. Find study by name or tag narrows the study selector. Chapters can use identical starting positions independently. Opening a chapter selects its saved preview without changing the running game; chapter changes reset the tree-edit undo history.',
+      'Save preview line and board-entered branches go into the active chapter. Use Move chapter earlier/later to order chapters. In Variation Tree, select a saved position, save its bookmark, comma-separated tags, and move glyph, then use Bookmarked positions to jump back to it. Move branch earlier/later orders siblings or starting positions. Undo tree edit reverses recent chapter edits, including annotations and branch order.',
+      'To draw, select a saved position in Continuation Board and enable Annotate saved position. Choose Arrow or Circle and a color. Click one square for a circle or two for an arrow; keyboard users can choose From/To squares and Toggle drawing. Repeating the same drawing removes it; Clear drawings removes all drawings at that position. These actions do not play moves. Drawings are attached to that saved node and shown only on its board.',
+      'Library backup and restore exports all studies, chapters, ordering, comments, bookmarks, tags, glyphs, arrows, and circles. Import replaces the whole library only after validation. Existing single-tree saves are migrated into My study / Main chapter on the first deliberate save. Chapter study JSON exports/imports only the active chapter; KIF retains branches and comments, while the extra annotation fields require JSON. Game and training backups do not include the study library.',
+      'The library allows 20 studies, 20 chapters per study, 10000 positions, and 2 MB total. Each chapter keeps the 2000-position and 256-move branch limits. Names allow 120 characters; tags allow 10 values of 40 characters; each position allows 32 drawings. Download a backup before removing a chapter/study or importing. Keep at least one study and one chapter per study. Storage errors leave session data downloadable; a damaged library is retained until a valid library import explicitly repairs it.',
+    ],
+  },
   mistakes: {
     title: 'Using Mistake Retry Exercises',
     steps: [
@@ -25,16 +35,17 @@ export const analysisGuides = {
     "Open View → Continuation Board / Variation Tree, or preview a candidate, reviewed move, comparison candidate, mate line, or saved search. Each preview starts at its own captured position and does not navigate or play moves on the main board.",
     "Use Start, Previous, Next, and End, or click a move in the continuation list. These controls also select the position used by dedicated analysis. Move 0 is the captured starting position. Navigation stops before an illegal move if the line cannot be fully replayed.",
     "In the separate Continuation Board, enable Enter variation on board to explore your own line. Select a piece or a piece in hand, then a highlighted destination; choose promotion when asked. Each legal move saves a study branch at the current preview step. The embedded Candidate Moves preview is for playback.",
-    "Use the Variation Tree below the board to save and revisit lines, add comments, or transfer the study. Reattach to Candidate Moves returns the preview to that panel.",
+    "Use Studies and chapters and the Variation Tree below the board to save and revisit lines, add comments, or transfer the study. Select a saved position and enable Annotate saved position to draw arrows/circles without playing moves. Reattach to Candidate Moves returns the preview to that panel.",
     "Edit position… composes diagrams and tsume from the shared analysis target without changing the game. Standard position, Empty board and hands, Tsume template, Undo edit, and Redo edit manage the draft. SFEN import / export transfers it; imported data changes only the editor. Save position to study keeps a new starting position in the Variation Tree. A draft keeps its original game association; close and reopen it after switching games."
   ]
 },
   "variation": {
   "title": "Using Variation Tree",
   "steps": [
-    "Choose Save preview line to retain the current continuation in the study, then select a starting position or move in Saved variations to revisit it. The study is stored locally and may contain several starting positions and branching lines.",
+    "Choose Save preview line to retain the continuation in the active study chapter, then select a starting position or move in Saved variations to revisit it. Studies and chapters supports named studies, independent chapters, study tags, and chapter ordering; the existing single tree becomes My study / Main chapter.",
     "Enter a legal Branch move (USI), such as 7g7f or P*5e, and choose Add from preview position, or enable board entry in Continuation Board. Save comment before selecting another position. Remove selected branch deletes that subtree; Undo tree edit reverses the latest tree change.",
-    "Import / export study offers Download study JSON for the entire tree. Prepare KIF for starting position exports that root, its branches, and comments as one UTF-8 KIF file. Import study accepts study JSON and replaces the current tree after validation; download a backup first.",
+    "Save position annotations adds bookmarks, tags, and move glyphs to the selected saved node. Bookmarked positions jumps to these nodes; Move branch earlier/later orders siblings or roots. Saved arrows/circles are edited on Continuation Board. Undo tree edit includes these changes within the active chapter.",
+    "Import / export study offers Download study JSON for the active chapter, including annotations. Prepare KIF for starting position exports that root, branches, and comments as UTF-8; bookmarks, tags, glyphs, and drawings require JSON. Import study replaces only the active chapter after validation. Library backup and restore transfers all studies and chapters. Download a backup before importing.",
     "Load selected branch as game… prepares the path from its study root to the selected node. The confirmation offers Download current game backup. Replace game with this branch starts both players as human, disables hints, and restarts clocks at 30 minutes. Other study branches remain saved."
   ]
 },

@@ -4,7 +4,7 @@ import { ENGLISH_NAMES } from './pieceMaps';
 export const EDITOR_PIECES = [PieceType.KING, PieceType.ROOK, PieceType.BISHOP, PieceType.GOLD, PieceType.SILVER, PieceType.KNIGHT, PieceType.LANCE, PieceType.PAWN];
 export const EDITOR_HAND_PIECES = EDITOR_PIECES.filter(type => type !== PieceType.KING);
 export const PIECE_STOCK: Partial<Record<PieceType, number>> = { king: 2, rook: 2, bishop: 2, gold: 4, silver: 4, knight: 4, lance: 4, pawn: 18 };
-export type PositionEditorAction = { type: 'position-editor-use'; sfen: string; destination: 'analysis' | 'study'; gameId?: string };
+export type PositionEditorAction = { type: 'position-editor-use'; sfen: string; destination: 'analysis' | 'study'; gameId?: string; workspaceKey?: string };
 export type EditorTool = { kind: 'place'; color: Color; type: PieceType } | { kind: 'remove' | 'move' | 'turn' | 'promote' };
 
 /** Keep incomplete compositions editable, but require valid, bounded SFEN syntax. */

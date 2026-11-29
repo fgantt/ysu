@@ -19,6 +19,9 @@ import { PositionEditorLauncher } from './PositionEditor';
 import type { PositionEditorAction } from '../utils/positionEditor';
 
 export interface CandidatePayload {
+  annotationTarget?: import('./ContinuationBoard').AnnotationTarget;
+  studyLibrary?: import('../utils/studyLibrary').StudyLibrary;
+  studyWorkspaceKey?: string;
   training?: import('./MistakePractice').TrainingPayload;
   analysisArchive?: ArchiveSnapshot;
   archiveError?: string;
@@ -105,7 +108,7 @@ export function CandidateMoves({ payload, isVisible, onToggle, onDock, onPopOut,
     <div className="usi-monitor-header"><h3>Candidate Moves</h3><SecondaryWindowControls title="Candidate Moves" onDock={onDock} onPopOut={onPopOut} onHide={onToggle} externalWindow={externalWindow} /></div>
     <div className="candidate-content"><AnalysisInstructions guide="candidates" />
       {onAnalysisAction && <AnalysisControls payload={payload} onAction={onAnalysisAction} onFollowLive={onFollowLive} />}
-      {onPositionAction && <PositionEditorLauncher initialSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} gameId={payload.analysisArchive?.archive.gameId} pieceThemeType={payload.pieceThemeType} onAction={onPositionAction} />}
+      {onPositionAction && <PositionEditorLauncher workspaceKey={payload.studyWorkspaceKey} initialSfen={payload.analysisTarget?.sfen ?? payload.currentSfen} gameId={payload.analysisArchive?.archive.gameId} pieceThemeType={payload.pieceThemeType} onAction={onPositionAction} />}
       {payload.analysisArchive && onArchiveAction && <AnalysisArchivePanel snapshot={payload.analysisArchive} error={payload.archiveError} onAction={onArchiveAction} />}
       <p>Positive scores favor Sente; negative scores favor Gote. Japanese notation is shown alongside USI. Select a line to preview it.</p>
       {!payload.searches.some(search => search.lines.length) && <p role="status">{payload.analysis?.status === 'complete' ? 'The engine completed without reporting a continuation. Try another engine or position.' : 'Waiting for an engine to report a continuation. More candidates appear when the engine’s MultiPV setting is enabled.'}</p>}
@@ -127,7 +130,7 @@ export function CandidateMoves({ payload, isVisible, onToggle, onDock, onPopOut,
         {continuation.pinned && <p role="status">Continuation pinned. Candidate results can update while you explore this line.</p>}
         {payload.continuationDetached ? <button onClick={onEmbedContinuation}>Reattach Continuation Board</button> : <>
           {onDetachContinuation && <button onClick={onDetachContinuation}>Separate Continuation Board</button>}
-          <ContinuationBoard value={continuation} onStep={step => setContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />
+          <ContinuationBoard annotationTarget={payload.annotationTarget} value={continuation} onStep={step => setContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />
         </>}
       </>}
     </div>

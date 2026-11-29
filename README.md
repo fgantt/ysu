@@ -69,6 +69,12 @@ Save preview lines into a persistent local study, revisit branches, add comments
 
 **Load selected branch as game…** lets you continue a study line on the main board. The replacement dialog offers a current-game backup. Replacement starts both sides as human, disables hints, and resets clocks to 30 minutes; the other study branches stay saved.
 
+### Named studies and annotations
+
+**Studies and chapters** in Continuation Board organizes independent named studies and chapters. Create or rename them, tag studies, filter by name/tag, and reorder chapters. The old single variation tree becomes **My study / Main chapter**. Saving a line or diagram adds it to the active chapter; switching chapters leaves the game unchanged and resets chapter undo.
+
+Select a saved position to add a bookmark, tags, and a move glyph, jump through **Bookmarked positions**, or reorder sibling branches. Enable **Annotate saved position** to draw colored arrows/circles with board clicks or square selectors. Drawings belong to that saved node and appear only on its position; tree undo includes annotation changes. **Library backup and restore** transfers all studies, chapters, and annotations as validated JSON. Chapter study JSON transfers one chapter. KIF preserves branches/comments; extra annotations require JSON. The library supports 20 studies, 20 chapters each, 10000 positions, and 2 MB total. Damaged libraries are retained until an explicit valid library import repairs them; storage errors keep session data available for backup.
+
 ### Visual position editor
 
 Choose **Edit position…** in Candidate Moves or Continuation Board to start a draft from the shared analysis target. Place pieces for either side, use promoted pieces, move or remove pieces, change their side, and edit both hands and the side to move. Standard, empty, and one-king tsume templates are available, along with undo and redo. Keyboard users can reach every square and control through its label. The draft stays fixed while live play and analysis selection change.

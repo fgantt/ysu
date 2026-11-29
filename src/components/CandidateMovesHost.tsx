@@ -8,13 +8,16 @@ import { validatedEditorSfen, type PositionEditorAction } from '../utils/positio
 import { useMistakeTraining } from '../hooks/useMistakeTraining';
 import { createTrainingExercise } from '../utils/mistakeTraining';
 import type { TrainingAction } from '../usi/mistakeTraining';
+import { useStudyLibrary } from '../hooks/useStudyLibrary';
+import { activeChapter, editStudyLibrary, replaceChapterTree, studyWorkspaceKey, type StudyLibraryAction } from '../utils/studyLibrary';
+import { StudyManager } from './StudyManager';
 import { analysisTarget, selectedRecordPly, selectedVariationId, selectionSfen } from '../utils/analysisWorkspace';
 import { useThinkingHistory } from '../hooks/useThinkingHistory';
 import { thinkingHistoryStore, type ThinkingAction } from '../utils/thinkingHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { commentVariation, emptyStudy, parseVariationStudy, removeVariation, saveVariation, variationPath, VARIATION_STORAGE_KEY, type VariationStudy } from '../utils/variationTree';
+import { annotateVariation, commentVariation, parseVariationStudy, removeVariation, reorderVariation, saveVariation, variationPath, type VariationStudy } from '../utils/variationTree';
 import { studyGameBranch, type StudyGameBranch } from '../utils/studyGame';
 import { VariationTree, type VariationAction } from './VariationTree';
 import { useAnalysisSession } from '../hooks/useAnalysisSession';
@@ -69,12 +72,11 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   const [comparisonVisible, setComparisonVisible] = useState(false);
   const dismissComparison = useCallback(() => setComparisonVisible(false), []);
   const [continuation, setContinuation] = useState<ContinuationState | null>(null);
-  const [restoredStudy] = useState(() => {
-    try { const saved = localStorage.getItem(VARIATION_STORAGE_KEY); return { study: saved ? parseVariationStudy(saved) : emptyStudy(), error: '' }; }
-    catch { return { study: emptyStudy(), error: 'The saved study could not be read. It has not been overwritten; import a valid backup or save a new line to start again.' }; }
-  });
-  const [variationStudy, setVariationStudy] = useState<VariationStudy>(restoredStudy.study);
-  const [variationError, setVariationError] = useState(restoredStudy.error);
+  const workspace = useStudyLibrary();
+  const variationStudy = activeChapter(workspace.library).tree;
+  const workspaceKey = studyWorkspaceKey(workspace.library);
+  const setVariationStudy = (tree: VariationStudy) => workspace.commit(replaceChapterTree(workspace.library, tree));
+  const [variationError, setVariationError] = useState('');
   const [variationHistory, setVariationHistory] = useState<VariationStudy[]>([]);
   const [detached, setDetached] = useState(false);
   const [thinkingVisible, setThinkingVisible] = useState(false);
@@ -117,6 +119,8 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   }, []);
   const displayedStudy = selection ? { ...variationStudy, selectedId: selectedVariationId(variationStudy, selection) } : variationStudy;
   const selectedPath = displayedStudy.selectedId ? variationPath(displayedStudy, displayedStudy.selectedId) : null;
+  const selectedNode = selectedPath?.at(-1);
+  const annotationTarget = selectedNode && continuation && selectedNode.sfen === selectionSfen(continuation) ? { id: selectedNode.id, sfen: selectedNode.sfen, marks: selectedNode.marks ?? [] } : undefined;
   const reviewPly = review.state.record ? selectedRecordPly(selection, review.state.record) : undefined;
   const reviewSelection = selection ? { ply: reviewPly === undefined ? null : reviewPly + 1,
     best: selection.reviewSelection?.snapshot === reviewSnapshotKey(review.state) && selection.reviewSelection.best } : undefined;
@@ -126,8 +130,9 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     review.start(engineId, seconds, scope === 'branch' ? branchRecord : record);
   };
   const analysisPayload: CandidatePayload = {
+    annotationTarget,
     training: { state: training.state, library: training.library, error: training.error, engines, pieceThemeType: payload.pieceThemeType, boardBackground: payload.boardBackground },
-    ...payload, analysisArchive: archiveSnapshot, archiveError, analysisTarget: target, targetError, reviewSelection, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy: displayedStudy, variationError, variationCanUndo: variationHistory.length > 0,
+    ...payload, studyLibrary: workspace.library, studyWorkspaceKey: workspaceKey, analysisArchive: archiveSnapshot, archiveError, analysisTarget: target, targetError, reviewSelection, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy: displayedStudy, variationError: variationError || workspace.error, variationCanUndo: variationHistory.length > 0,
     review: { state: review.state, record, branch: branchRecord, engines: engines.map(({ id, name, display_name, enabled, is_favorite }) => ({ id, name, display_name, enabled, is_favorite })) }, continuation, continuationDetached: detached,
     searches: state.search ? [state.search] : payload.searches,
     engineNames: { ...payload.engineNames, ...(state.search ? { [state.search.engineId]: state.engineName ?? 'Analysis engine' } : {}) },
@@ -162,6 +167,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   };
   const variationAction = (action: VariationAction) => {
     try {
+      if (action.workspaceKey !== undefined && action.workspaceKey !== workspaceKey) throw new Error('The active study or chapter changed. Reopen its controls before editing.');
       if (action.type === 'variation-load-game') {
         if (!onLoadStudyGame) throw new Error('Study game loading is unavailable.');
         const branch = studyGameBranch(displayedStudy, action.id);
@@ -179,17 +185,35 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
         next = saveVariation(next, action.rootSfen, [...action.prefix, action.move], 'Board branch');
       }
       else if (action.type === 'variation-comment') next = commentVariation(next, action.id, action.comment);
+      else if (action.type === 'variation-annotate') {
+        const node = variationPath(next, action.id)?.at(-1);
+        if (next.selectedId !== action.id || !node || node.sfen !== action.sfen) throw new Error('The selected saved position changed. Select it again before annotating.');
+        next = annotateVariation(next, action.id, action.annotations);
+      }
+      else if (action.type === 'variation-reorder') next = reorderVariation(next, action.id, action.offset);
       else if (action.type === 'variation-remove') next = removeVariation(next, action.id);
       else if (action.type === 'variation-import') next = parseVariationStudy(action.text);
       else if (action.type === 'variation-select' && variationPath(next, action.id)) next = { ...next, selectedId: action.id };
+      setVariationStudy(next);
       const path = next.selectedId ? variationPath(next, next.selectedId) : null;
       if (path) updateContinuation({ rootSfen: path[0].sfen, moves: path.slice(1).map(node => node.move!), step: path.length - 1, pinned: true, source: path.at(-1)?.source ?? 'Saved variation' });
       if (next !== variationStudy && action.type !== 'variation-select' && action.type !== 'variation-undo') setVariationHistory(values => [...values.slice(-19), variationStudy]);
-      setVariationStudy(next);
       setVariationError('');
-      try { localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(next)); }
-      catch { setVariationError('The study is available in this session, but local storage could not save it. Export JSON to keep a copy.'); }
     } catch (error) { setVariationError(error instanceof Error ? error.message : 'Could not update the study.'); }
+  };
+  const libraryAction = (action: StudyLibraryAction) => {
+    try {
+      const next = editStudyLibrary(workspace.library, action);
+      workspace.commit(next, action.type === 'study-library-import');
+      if (studyWorkspaceKey(next) !== workspaceKey || action.type === 'study-library-import') {
+        setVariationHistory([]);
+        const tree = activeChapter(next).tree;
+        const path = tree.selectedId ? variationPath(tree, tree.selectedId) : null;
+        if (path) updateContinuation({ rootSfen: path[0].sfen, moves: path.slice(1).map(node => node.move!), step: path.length - 1, pinned: true, source: 'Saved chapter' });
+        else followLive();
+      }
+      setVariationError('');
+    } catch (error) { setVariationError(error instanceof Error ? error.message : 'Could not update the study library.'); }
   };
   const archiveAction = (action: ArchiveAction) => {
     try {
@@ -221,11 +245,10 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       if (!['analysis', 'study'].includes(action.destination)) throw new Error('Choose analysis or study for the edited position.');
       const sfen = validatedEditorSfen(action.sfen);
       if (action.destination === 'study') {
+        if (action.workspaceKey !== undefined && action.workspaceKey !== workspaceKey) throw new Error('The active study or chapter changed. Reopen the editor before saving this diagram.');
         const next = saveVariation(variationStudy, sfen, [], 'Position editor');
         setVariationHistory(values => [...values.slice(-19), variationStudy]);
         setVariationStudy(next); setVariationError('');
-        try { localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(next)); }
-        catch { setVariationError('The study is available in this session, but local storage could not save it. Export JSON to keep a copy.'); }
       }
       updateContinuation({ rootSfen: sfen, moves: [], step: 0, pinned: true, source: 'Position editor' });
       setDetached(true); setTargetError('');
@@ -253,6 +276,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       if (row && row.rootSfen === action.rootSfen && action.snapshot === reviewSnapshotKey(review.state) && action.gameId === archiveOwner?.gameId && !['running', 'stopping'].includes(review.state.status)) retryReview(row);
     }
     else if (action.type.startsWith('training-')) training.onAction(action as TrainingAction);
+    else if (action.type.startsWith('study-') || action.type.startsWith('chapter-')) libraryAction(action as StudyLibraryAction);
     else if (action.type === 'position-editor-use') positionAction(action);
     else if (action.type.startsWith('archive-')) archiveAction(action as ArchiveAction);
     else if (action.type === 'thinking-clear' || action.type === 'thinking-preview') thinkingAction(action);
@@ -312,11 +336,12 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       {error && <p role="alert">{error}</p>}
     </section>
     <AnalysisPanelHost visible={detached} onReturn={detach} config={CONTINUATION_CONFIG} payload={analysisPayload} onDismiss={dismissContinuation}>
-      <button onClick={embed}>Reattach to Candidate Moves</button>{continuation && <ContinuationBoard value={continuation} onAddMove={move => variationAction({ type: 'variation-board-add', ...move })} onStep={step => updateContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />}
-      <PositionEditorLauncher initialSfen={target.sfen} gameId={archiveOwner?.gameId} pieceThemeType={payload.pieceThemeType} onAction={positionAction} />
+      <StudyManager library={workspace.library} onAction={libraryAction} />
+      <button onClick={embed}>Reattach to Candidate Moves</button>{continuation && <ContinuationBoard annotationTarget={annotationTarget} onAnnotate={marks => annotationTarget && variationAction({ type: 'variation-annotate', id: annotationTarget.id, sfen: annotationTarget.sfen, annotations: { marks }, workspaceKey })} value={continuation} onAddMove={move => variationAction({ type: 'variation-board-add', ...move, workspaceKey })} onStep={step => updateContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />}
+      <PositionEditorLauncher workspaceKey={workspaceKey} initialSfen={target.sfen} gameId={archiveOwner?.gameId} pieceThemeType={payload.pieceThemeType} onAction={positionAction} />
       {targetError && <p role="alert">{targetError}</p>}
       {archiveSnapshot && <AnalysisArchivePanel snapshot={archiveSnapshot} error={archiveError} onAction={archiveAction} />}
-      <VariationTree canLoadGame={Boolean(onLoadStudyGame)} study={displayedStudy} continuation={continuation} error={variationError} canUndo={variationHistory.length > 0} onAction={variationAction} />
+      <VariationTree workspaceKey={workspaceKey} canLoadGame={Boolean(onLoadStudyGame)} study={displayedStudy} continuation={continuation} error={variationError || workspace.error} canUndo={variationHistory.length > 0} onAction={variationAction} />
     </AnalysisPanelHost>
     <AnalysisPanelHost visible={thinkingVisible} onReturn={() => setThinkingVisible(true)} config={THINKING_CONFIG} payload={thinkingPayload} onDismiss={dismissThinking}><EngineThinking payload={thinkingPayload} onHistoryAction={thinkingAction} onArchiveAction={archiveAction} /></AnalysisPanelHost>
     <AnalysisPanelHost visible={mateVisible} onReturn={() => setMateVisible(true)} config={MATE_CONFIG} payload={analysisPayload} onDismiss={dismissMate}>

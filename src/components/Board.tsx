@@ -2,9 +2,12 @@ import { backgroundImageUrl } from '../data/backgroundArtwork';
 import React, { useRef, useImperativeHandle, forwardRef } from 'react';
 import { ImmutablePosition, Square } from 'tsshogi';
 import PieceComponent from './Piece';
+import { StudyBoardMarks } from './StudyBoardMarks';
+import type { BoardMark } from '../utils/studyAnnotations';
 import '../styles/shogi.css';
 
 interface BoardProps {
+  studyMarks?: BoardMark[];
   position: ImmutablePosition;
   onSquareClick: (row: number, col: number) => void;
   onDragStart?: (row: number, col: number) => void;
@@ -36,7 +39,7 @@ function toOurPlayer(color: string): 'player1' | 'player2' {
     return color === 'black' ? 'player1' : 'player2';
 }
 
-const Board = forwardRef<BoardRef, BoardProps>(({ position, onSquareClick, onDragStart, onDragEnd, onDragOver, selectedSquare, legalMoves, lastMove, isSquareAttacked, isInCheck, kingInCheckSquare, attackingPieces, boardBackground, pieceThemeType, showPieceTooltips, notation = 'kifu', promotionModalContent, promotionTargetUsi, thinkingMove }, ref) => {
+const Board = forwardRef<BoardRef, BoardProps>(({ position, onSquareClick, onDragStart, onDragEnd, onDragOver, selectedSquare, legalMoves, lastMove, isSquareAttacked, isInCheck, kingInCheckSquare, attackingPieces, boardBackground, pieceThemeType, showPieceTooltips, notation = 'kifu', promotionModalContent, promotionTargetUsi, thinkingMove, studyMarks }, ref) => {
   const columnNumbers = [9, 8, 7, 6, 5, 4, 3, 2, 1];
   const squareRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -233,6 +236,7 @@ const Board = forwardRef<BoardRef, BoardProps>(({ position, onSquareClick, onDra
               })}
             </div>
           ))}
+          {studyMarks && <StudyBoardMarks marks={studyMarks} />}
           {/* Red lines for check indicators */}
           {isInCheck && kingInCheckSquare && attackingPieces && attackingPieces.length > 0 && (
             <svg className="check-line-svg" width="630" height="684">

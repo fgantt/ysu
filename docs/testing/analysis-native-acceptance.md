@@ -36,6 +36,10 @@ Automated tests cover composition tools, promotion, both hands, turn selection, 
 
 Automated tests cover hidden solutions, legal board/USI input, drops/promotions, offline saved recommendations, equal-budget alternative grading, frozen settings, response playback, assisted attempts, saved progress, validated training backups, quota/corruption handling, and engine cleanup. Game-page and native-action tests verify isolation from live play and stale-request rejection; Practice tests cover offline reopening. Manual desktop coverage remains pending for a real compatible engine's alternative checks, a restricted-search-incompatible engine, and popped-out review training/restart behavior. See the [usage guide](../user/ANALYSIS_WORKFLOW.md) for all delivered features.
 
+### Study organization follow-up — November 28, 2026
+
+Automated tests cover legacy-tree migration, independent chapters with identical roots, naming/tags, chapter and branch ordering, bookmarks/glyphs/drawings, JSON validation, storage corruption/quota handling, chapter-scoped undo, stale native actions, and persistence after reopening. Drawing tests cover board coordinates, click/keyboard-square entry, and isolation from move entry. Manual desktop coverage remains pending for native study switching, drawing alignment under all themes/scales, and full library transfer between installations. KIF carries branches/comments; full library and extra annotation metadata require JSON.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:

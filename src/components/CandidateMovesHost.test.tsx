@@ -7,7 +7,7 @@ import { CandidateMovesHost } from './CandidateMovesHost';
 import type { MateSearchState } from '../usi/mateSearchSession';
 import { emptyReview, reviewSnapshotKey, type ReviewState } from '../usi/gameReview';
 import type { ComparisonState } from '../usi/engineComparison';
-import { saveVariation, emptyStudy, VARIATION_STORAGE_KEY } from '../utils/variationTree';
+import { saveVariation, emptyStudy, variationPath, VARIATION_STORAGE_KEY } from '../utils/variationTree';
 import type { CandidatePayload } from './CandidateMoves';
 import { analysisTarget, recordSelection } from '../utils/analysisWorkspace';
 import { reviewPositions } from '../usi/gameReview';
@@ -428,3 +428,47 @@ it('creates native retry exercises only from a matching review and keeps stale e
   expect(view.getByText('Good move')).toBeTruthy();
   expect(analysisAction).not.toHaveBeenCalled();
 });
+
+it('keeps named chapters independent, persists annotations, resets undo on switching and rejects stale native edits', async () => {
+  const { STUDY_LIBRARY_KEY, activeChapter, studyWorkspaceKey } = await import('../utils/studyLibrary');
+  const props = { payload, record, engines: [], isVisible: true, onToggle: vi.fn(), onDismiss: vi.fn() };
+  const view = render(<CandidateMovesHost {...props} />);
+  await act(async () => { await Promise.resolve(); });
+  fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true, altKey: true });
+  fireEvent.click(view.getByRole('button', { name: 'Save preview line' }));
+  fireEvent.click(view.getByLabelText('Bookmark selected position'));
+  fireEvent.change(view.getByLabelText('Move glyph'), { target: { value: '!' } });
+  fireEvent.change(view.getByLabelText('Position tags (comma separated)'), { target: { value: 'opening, tactics' } });
+  fireEvent.click(view.getByRole('button', { name: 'Save position annotations' }));
+  fireEvent.click(view.getByLabelText('Annotate saved position'));
+  fireEvent.click(view.getByRole('button', { name: 'Toggle drawing' }));
+  let library = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!);
+  const firstId = library.activeChapterId; const oldKey = studyWorkspaceKey(library);
+  let selected = variationPathForTest(activeChapter(library).tree);
+  expect(selected).toMatchObject({ bookmark: true, glyph: '!', tags: ['opening', 'tactics'], marks: [{ kind: 'arrow', from: '5e', to: '5d', color: 'green' }] });
+  fireEvent.click(view.getByRole('button', { name: 'Undo tree edit' }));
+  library = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!); selected = variationPathForTest(activeChapter(library).tree);
+  expect(selected.marks).toBeUndefined(); expect(selected.bookmark).toBe(true);
+  fireEvent.click(view.getByText('Manage studies and chapters', { selector: 'summary' }));
+  fireEvent.change(view.getByLabelText('New chapter name'), { target: { value: 'Independent chapter' } });
+  fireEvent.click(view.getByRole('button', { name: 'Create chapter' }));
+  expect(view.getByRole('button', { name: 'Undo tree edit' })).toBeDisabled();
+  library = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!);
+  expect(activeChapter(library).tree.roots).toEqual([]);
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'variation-remove', id: selected.id, workspaceKey: oldKey } }));
+  expect(view.getByRole('alert')).toHaveTextContent('chapter changed');
+  expect(activeChapter(JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!)).tree.roots).toEqual([]);
+  fireEvent.change(view.getByLabelText('Active chapter'), { target: { value: firstId } });
+  expect(view.getByLabelText('Bookmark selected position')).toBeChecked();
+  expect(view.getByLabelText('Move glyph')).toHaveValue('!');
+  expect(record.moves).toEqual(['7g7f']);
+  view.unmount();
+  const restored = render(<CandidateMovesHost {...props} />);
+  fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true, altKey: true });
+  expect(restored.getByLabelText('Active chapter')).toHaveValue(firstId);
+  expect(restored.getByLabelText('Bookmarked positions')).toBeTruthy();
+});
+
+function variationPathForTest(tree: import('../utils/variationTree').VariationStudy): import('../utils/variationTree').VariationNode {
+  return variationPath(tree, tree.selectedId!)!.at(-1)!;
+}
