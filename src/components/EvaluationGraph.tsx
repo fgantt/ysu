@@ -2,11 +2,23 @@ import AnalysisInstructions from './AnalysisInstructions';
 import { useEffect, useRef, useState } from 'react';
 import { SecondaryWindowControls } from './SecondaryWindowControls';
 import './EvaluationGraph.css';
+import type { ReviewRecord } from '../usi/gameReview';
 
 export interface EvaluationPoint {
   ply: number;
   score: number;
   engineId: string;
+  description?: string;
+}
+
+export interface EvaluationWorkspace {
+  record: ReviewRecord;
+  key: string;
+  source: 'game' | 'review';
+  hasReview: boolean;
+  hasSelection?: boolean;
+  selectedPly?: number;
+  earlier?: boolean;
 }
 
 interface Props {
@@ -16,6 +28,9 @@ interface Props {
   onPopOut?: () => void;
   onDock?: () => void;
   externalWindow?: boolean;
+  workspace?: EvaluationWorkspace;
+  onSelectPosition?: (ply: number) => void;
+  onSourceChange?: (source: 'game' | 'review') => void;
 }
 
 const SCORE_LIMIT = 2000;
@@ -53,7 +68,7 @@ export function describeEvaluation(points: EvaluationPoint[]): { headline: strin
   };
 }
 
-export function EvaluationGraph({ points, isVisible, onToggle, onPopOut, onDock, externalWindow = false }: Props) {
+export function EvaluationGraph({ points, isVisible, onToggle, onPopOut, onDock, externalWindow = false, workspace, onSelectPosition, onSourceChange }: Props) {
   const chartRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 720, height: 180 });
   useEffect(() => {
@@ -81,19 +96,30 @@ export function EvaluationGraph({ points, isVisible, onToggle, onPopOut, onDock,
   const x = (ply: number) => MARGIN.left + (ply / maxPly) * plotWidth;
   const y = (score: number) => MARGIN.top + ((SCORE_LIMIT - Math.max(-SCORE_LIMIT, Math.min(SCORE_LIMIT, score))) / (SCORE_LIMIT * 2)) * plotHeight;
   const line = points.map(point => `${x(point.ply)},${y(point.score)}`).join(' ');
-  const latest = points.at(-1);
-  const explanation = describeEvaluation(points);
+  const inspecting = Boolean(workspace?.hasSelection || workspace?.selectedPly !== undefined);
+  const latest = inspecting ? points.find(point => point.ply === workspace?.selectedPly) : points.at(-1);
+  const markerPly = inspecting ? workspace?.selectedPly : latest?.ply;
+  const explanation = inspecting && !latest
+    ? { headline: 'No evaluation for the selected position.', detail: 'Choose a scored position or run a review. Missing scores are not estimated.' }
+    : describeEvaluation(workspace?.selectedPly !== undefined ? points.filter(point => point.ply <= workspace.selectedPly!) : points);
 
   return (
     <div className="usi-monitor evaluation-panel">
       <div className="usi-monitor-header" title={onPopOut ? 'Drag to move within the app' : undefined}>
         <h3>Evaluation</h3>
         <div className="evaluation-summary" aria-live="polite">
-          {latest ? `${latest.score > 0 ? '+' : ''}${latest.score} cp` : 'Waiting for engine analysis'}
+          {latest ? `${latest.score > 0 ? '+' : ''}${latest.score} cp` : inspecting ? 'Selected position has no score' : 'Waiting for engine analysis'}
         </div>
         <SecondaryWindowControls title="Evaluation" onDock={onDock} onPopOut={onPopOut} onHide={onToggle} externalWindow={externalWindow} />
       </div>
       <div className="evaluation-content">
+        {workspace && <div className="evaluation-navigation">
+          <label>Evaluation source <select aria-label="Evaluation source" value={workspace.source} onChange={event => onSourceChange?.(event.target.value as 'game' | 'review')}>
+            <option value="game">Game searches</option><option value="review" disabled={!workspace.hasReview}>Game Review</option>
+          </select></label>
+          <small>{workspace.source === 'review' ? 'Review scores at captured positions before each move.' : 'Completed game searches at their searched positions.'} Select a point to inspect it.</small>
+          {workspace.earlier && <small>This graph describes an earlier game or a saved branch.</small>}
+        </div>}
         <div className="evaluation-legend"><span><i className="sente-key" />Sente advantage</span><span><i className="gote-key" />Gote advantage</span></div>
         <div className="evaluation-chart-area" ref={chartRef}>
         <svg className="evaluation-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Engine evaluation by move">
@@ -108,8 +134,13 @@ export function EvaluationGraph({ points, isVisible, onToggle, onPopOut, onDock,
             <text x={x(ply)} y={HEIGHT - 10} textAnchor="middle">{ply}</text>
           </g>)}
           {points.length > 1 && <polyline points={line} className="evaluation-line" />}
-          {points.map((point, index) => <circle key={`${point.ply}-${index}`} cx={x(point.ply)} cy={y(point.score)} r="4" className="evaluation-point"><title>Move {point.ply}: {point.score > 0 ? '+' : ''}{point.score} cp</title></circle>)}
-          {latest && <line x1={x(latest.ply)} x2={x(latest.ply)} y1={MARGIN.top} y2={HEIGHT - MARGIN.bottom} className="evaluation-current" />}
+          {points.map((point, index) => <circle key={`${point.ply}-${index}`} cx={x(point.ply)} cy={y(point.score)} r={workspace?.selectedPly === point.ply ? 6 : 4} className="evaluation-point"
+            role={onSelectPosition ? 'button' : undefined} tabIndex={onSelectPosition ? 0 : undefined}
+            aria-label={onSelectPosition ? `Inspect position ${point.ply}: ${point.score} cp${point.description ? ` · ${point.description}` : ''}` : undefined}
+            aria-pressed={onSelectPosition ? workspace?.selectedPly === point.ply : undefined}
+            onClick={() => onSelectPosition?.(point.ply)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelectPosition?.(point.ply); } }}>
+            <title>Move {point.ply}: {point.score > 0 ? '+' : ''}{point.score} cp{point.description ? ` · ${point.description}` : ''}</title></circle>)}
+          {markerPly !== undefined && <line x1={x(markerPly)} x2={x(markerPly)} y1={MARGIN.top} y2={HEIGHT - MARGIN.bottom} className="evaluation-current" />}
           {points.length === 0 && <text x={WIDTH / 2} y={HEIGHT / 2} textAnchor="middle" className="evaluation-empty"><tspan x={WIDTH / 2} dy="-6">Evaluations appear after</tspan><tspan x={WIDTH / 2} dy="18">an engine completes a search</tspan></text>}
           <text x={WIDTH / 2} y={HEIGHT - 1} textAnchor="middle" className="evaluation-axis-label">Move</text>
         </svg>

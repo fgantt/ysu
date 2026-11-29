@@ -51,13 +51,13 @@ Sliding pieces cannot pass through occupied squares. The **Help** page includes 
 
 Open tools through the game's **View** menu. Panels can be moved and resized; supported panels can be popped out into native windows and returned to the main workspace. The game workspace itself can be dragged by its headings and resized proportionally from its corners. Double-click a heading to reset position or a corner to reset size. Secondary-window transparency is adjustable in Settings, with a control to restore opaque windows.
 
-Analysis previews use captured positions and leave the main game unchanged. Starting a separate analysis, comparison, review, or mate search can deliberately run additional engine processes alongside a game.
+Analysis previews use captured positions and leave the main game unchanged. Click a move in history, an evaluation point, a study node, or a continuation step to select a shared analysis position. Candidate Moves identifies that target; **Use live game position** returns analysis to the board on which play continues. Selection also follows across supported native windows. Starting a separate analysis, comparison, review, or mate search can deliberately run additional engine processes alongside a game.
 
 ### Candidate Moves
 
 See the playing engines' reported continuations, or select a dedicated analysis engine, candidate count, and search time to analyze the current position independently. Multiple candidates require the engine's **MultiPV** support. Up to five reported lines show scores, continuations, and available search statistics.
 
-Select a candidate to preview it, or pin a continuation while the engine's reports change. Optional engine reuse keeps a matching analysis engine ready between searches; it can be closed explicitly and closes after two minutes idle. Earlier-position notices identify results that belong to a previous captured board.
+Select a candidate to pin its preview and analysis target while the engine's reports change. Dedicated analysis searches the selected preview position directly, including saved study positions, without replacing the game. Optional engine reuse keeps a matching analysis engine ready between searches; it can be closed explicitly and closes after two minutes idle. Earlier-position notices identify results that belong to a previous captured board.
 
 ### Continuation Board and Variation Tree
 
@@ -88,7 +88,7 @@ Review may use two searches per move. Engines must honor restricted-move searche
 ### Engine Thinking, Evaluation, and USI Monitor
 
 - **Engine Thinking:** inspect live depth, selective depth, nodes, nodes/second, elapsed time, hash usage, and current move when reported. Revisit up to 100 finished, stopped, failed, or replaced searches from the current application session, and preview historical candidates. This history resets on relaunch.
-- **Evaluation:** plot completed, scored game-engine searches by move. Positive normalized scores favor Sente and negative scores favor Gote. The graph does not start an independent search; its tooltip retains the actual value even when the plotted range is capped.
+- **Evaluation:** choose completed game-search scores or Game Review scores, including reviews of human games and saved branches. Click or keyboard-select a point to inspect its captured position. Forced review plots best-move scores before each move; missing scores stay unplotted. Earlier records and branches are labeled. Positive normalized scores favor Sente and negative scores favor Gote. The graph does not start an independent search; its tooltip retains the actual value even when the plotted range is capped.
 - **USI Monitor:** inspect commands, responses, search reports, and engine errors, with engine/side labels. Advanced users can send commands to a selected live engine. Manual `stop`, `position`, `go`, or `quit` commands can interrupt play.
 
 Scores are engine estimates, not win probabilities. The analysis tools normalize their labeled evaluations, while the USI Monitor's raw search table reflects engine-reported scores, generally from the side-to-move perspective.

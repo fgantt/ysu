@@ -4,10 +4,15 @@ import Board from './Board';
 import CapturedPieces from './CapturedPieces';
 import { replayContinuation } from '../utils/candidateAnalysis';
 import { analysisMoveLabels } from '../utils/analysisNotation';
+import type { ReviewRecord } from '../usi/gameReview';
 import './CandidateMoves.css';
 import './ContinuationBoard.css';
 
-export interface ContinuationState { rootSfen: string; moves: string[]; step: number; pinned: boolean; source: string }
+export interface ContinuationState {
+  rootSfen: string; moves: string[]; step: number; pinned: boolean; source: string;
+  context?: { record: ReviewRecord; rootPly: number };
+  reviewSelection?: { snapshot: string; ply: number; best: boolean };
+}
 export function continuationKey(value: Pick<ContinuationState, 'rootSfen' | 'moves'>) { return JSON.stringify([value.rootSfen, value.moves]); }
 export function normalizeContinuation(value: ContinuationState): ContinuationState {
   return { ...value, step: Number.isFinite(value.step) ? Math.max(0, Math.min(value.moves.length, Math.floor(value.step))) : 0 };

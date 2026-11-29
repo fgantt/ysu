@@ -1,3 +1,6 @@
+import { recordSelection, selectedRecordPly, reviewEvaluationPoints, sameRecord, analysisTarget } from '../utils/analysisWorkspace';
+import { recordKey, reviewSnapshotKey, emptyReview, type ReviewState } from '../usi/gameReview';
+import type { ContinuationState } from './ContinuationBoard';
 import { StudyGameImportDialog } from './StudyGameImportDialog';
 import { createStudyGameRecord, type StudyGameBranch } from '../utils/studyGame';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -107,6 +110,10 @@ const GamePage: React.FC<GamePageProps> = ({
   const sidebarRef = useRef<GameSidebarHandle>(null);
   const [isEvaluationVisible, setIsEvaluationVisible] = useState(() => localStorage.getItem('shogi-evaluation-visible') !== 'false');
   const [evaluationPoints, setEvaluationPoints] = useState<EvaluationPoint[]>([]);
+  const [analysisSelection, setAnalysisSelection] = useState<ContinuationState | null>(null);
+  const [reviewState, setReviewState] = useState<ReviewState>(emptyReview);
+  const [evaluationSource, setEvaluationSource] = useState<'auto' | 'game' | 'review'>('auto');
+  const workspaceRecordRef = useRef(controller.getRecord());
   const [candidateSearches, setCandidateSearches] = useState<CandidateSearch[]>([]);
   const candidateSearchRef = useRef(new Map<string, CandidateSearch>());
   const candidateDisplay = useCoalescedCallback(() => {
@@ -744,6 +751,11 @@ const GamePage: React.FC<GamePageProps> = ({
 
   useEffect(() => {
     const onStateChanged = (newPosition: ImmutablePosition) => {
+      if (workspaceRecordRef.current !== controller.getRecord()) {
+        workspaceRecordRef.current = controller.getRecord();
+        setAnalysisSelection(null);
+        setEvaluationSource('auto');
+      }
       console.log('[onStateChanged] Position updated, SFEN:', newPosition.sfen);
       console.log('[onStateChanged] isCurrentPlayerAI:', controller.isCurrentPlayerAI());
       
@@ -1826,6 +1838,24 @@ const GamePage: React.FC<GamePageProps> = ({
     };
   }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType]);
 
+  const workspaceKey = recordKey({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') });
+  const workspaceRecord = useMemo(() => ({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') }), [workspaceKey]);
+  const reviewPoints = useMemo(() => reviewEvaluationPoints(reviewState), [reviewState]);
+  const hasReview = Boolean(reviewState.record && reviewState.rows.length);
+  const graphSource = evaluationSource === 'review' && hasReview ? 'review'
+    : evaluationSource === 'auto' && hasReview && reviewState.record &&
+      (sameRecord(workspaceRecord, reviewState.record) || selectedRecordPly(analysisSelection, reviewState.record) !== undefined) ? 'review' : 'game';
+  const graphRecord = graphSource === 'review' && reviewState.record ? reviewState.record : workspaceRecord;
+  const graphPoints = graphSource === 'review' ? reviewPoints : evaluationPoints;
+  const graphWorkspace = {
+    record: graphRecord, source: graphSource as 'game' | 'review', hasReview, hasSelection: Boolean(analysisSelection),
+    key: JSON.stringify([graphSource, recordKey(graphRecord), graphSource === 'review' ? reviewSnapshotKey(reviewState) : null]),
+    selectedPly: selectedRecordPly(analysisSelection, graphRecord),
+    earlier: !sameRecord(graphRecord, workspaceRecord),
+  };
+  const selectHistoryPosition = (ply: number) => setAnalysisSelection(recordSelection(workspaceRecord, ply));
+  const selectGraphPosition = (ply: number) => setAnalysisSelection(recordSelection(graphRecord, ply, graphSource === 'review' ? 'Game Review graph' : 'Game evaluation graph'));
+
   const prepareStudyImport = (branch: StudyGameBranch) => {
     setStudyImport({ ...branch, moves: [...branch.moves], comments: [...branch.comments] });
     setStudyImportError('');
@@ -1910,7 +1940,7 @@ const GamePage: React.FC<GamePageProps> = ({
     }
   };
 
-  const legacyViewAvailable = (view: SecondaryView) => view === 'usi' ? (!useTauriEngine || activeEngineIds.length > 0) : view === 'evaluation' && useTauriEngine && activeEngineIds.length > 0;
+  const legacyViewAvailable = (view: SecondaryView) => view === 'usi' ? (!useTauriEngine || activeEngineIds.length > 0) : view === 'evaluation';
   const openLegacyView = (view: SecondaryView) => {
     if (!legacyViewAvailable(view)) return;
     if (view === 'usi' && !isUsiMonitorVisible) onToggleUsiMonitor();
@@ -2120,10 +2150,12 @@ const GamePage: React.FC<GamePageProps> = ({
         </div>
         <GameWorkspacePanel id="history" title="Move History" visible={workspaceVisibility.history} onHide={() => setWorkspaceVisibility(current => ({ ...current, history: false }))}>
               <div className="compact-move-log" style={{ height: '100%' }}>
+                {analysisSelection && <div className="analysis-selection-status"><p>{analysisTarget(analysisSelection, position.sfen).label}. The game continues on the live board.</p><button onClick={() => setAnalysisSelection(null)}>Use live game position</button></div>}
                 <MoveLog 
                   moves={controller.getRecord().moves} 
                   notation={notation as 'western' | 'kifu' | 'usi' | 'csa'}
                   startColor={startColor}
+                  selectedPly={selectedRecordPly(analysisSelection, workspaceRecord)} onSelectPosition={selectHistoryPosition}
                 />
               </div>
         </GameWorkspacePanel>
@@ -2143,7 +2175,7 @@ const GamePage: React.FC<GamePageProps> = ({
                   })}
                   secondaryAnalysisAvailable={availableEngines.some(engine => engine.enabled)}
                   secondaryUsiAvailable={!useTauriEngine || activeEngineIds.length > 0}
-                  secondaryEngineViewsAvailable={useTauriEngine && activeEngineIds.length > 0}
+                  secondaryEngineViewsAvailable
                   onExitGame={handleExitGame}
                   onNewGame={handleNewGame} 
                   onOpenSettings={() => setIsSettingsOpen(true)} 
@@ -2268,19 +2300,20 @@ const GamePage: React.FC<GamePageProps> = ({
             onToggle={onToggleUsiMonitor}
           />
         )}
-        {availableEngines.some(engine => engine.enabled) && <CandidateMovesHost
+        {(availableEngines.some(engine => engine.enabled) || analysisSelection) && <CandidateMovesHost
           onLoadStudyGame={prepareStudyImport}
-          record={{ initialSfen: currentGameData.position, moves: currentGameData.moves }}
+          selection={analysisSelection} onSelectionChange={setAnalysisSelection} onReviewChange={setReviewState}
+          record={workspaceRecord}
           engines={availableEngines}
           payload={{ searches: candidateSearches.filter(search => activeEngineIds.includes(search.engineId)), engineNames: Object.fromEntries(engineNames), currentSfen: position.sfen, pieceThemeType: pieceLabelType, boardBackground }}
           isVisible={isCandidatesVisible} onToggle={handleToggleCandidates} onDismiss={handleDismissCandidates}
         />}
-        {useTauriEngine && activeEngineIds.length > 0 && <EvaluationHost
-          points={evaluationPoints}
+        <EvaluationHost
+          points={graphPoints} workspace={graphWorkspace} onSelectPosition={selectGraphPosition} onSourceChange={setEvaluationSource}
           isVisible={isEvaluationVisible}
           onToggle={handleToggleEvaluation}
           onDismiss={handleDismissEvaluation}
-        />}
+        />
     </div>
     );
 };

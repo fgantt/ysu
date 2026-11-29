@@ -23,6 +23,12 @@
 .evaluation-zero { stroke: var(--color-text-muted); stroke-width: 1.5; }
 .evaluation-line { fill: none; stroke: var(--color-accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .evaluation-point { fill: var(--color-accent); stroke: var(--color-bg-panel); stroke-width: 2; }
+.evaluation-point[role="button"] { cursor: pointer; }
+.evaluation-point[role="button"]:focus { outline: none; stroke: var(--color-text-primary); stroke-width: 4; }
+.evaluation-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; flex-shrink: 0; color: var(--color-text-secondary); font-size: 12px; margin-bottom: 4px; }
+.evaluation-navigation label { white-space: nowrap; }
+.evaluation-navigation select { max-width: 130px; font: inherit; color: var(--color-text-primary); background: var(--color-bg-panel); }
+.evaluation-navigation small { flex: 1 1 180px; }
 .evaluation-current { stroke: var(--color-error-text); stroke-width: 2; }
 .evaluation-empty { fill: var(--color-text-muted) !important; font-size: 12px !important; }
 .evaluation-axis-label { font-size: 11px !important; }

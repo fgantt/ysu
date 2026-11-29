@@ -1,3 +1,4 @@
+import { analysisTarget, selectedRecordPly, selectedVariationId, selectionSfen } from '../utils/analysisWorkspace';
 import { useThinkingHistory } from '../hooks/useThinkingHistory';
 import { thinkingHistoryStore, type ThinkingAction } from '../utils/thinkingHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,11 +15,11 @@ import { EngineComparison } from './EngineComparison';
 import type { ComparisonAction } from '../usi/engineComparison';
 import { useGameReview } from '../hooks/useGameReview';
 import { maxCandidates, type AnalysisAction } from '../usi/analysisSession';
-import { reviewSnapshotKey, type ReviewRecord, type ReviewRow } from '../usi/gameReview';
+import { reviewPositions, reviewSnapshotKey, type ReviewRecord, type ReviewRow, type ReviewState } from '../usi/gameReview';
 import type { EngineConfig } from '../types/engine';
 import { SECONDARY_VIEW_OPEN_EVENT, toggleSecondaryView, secondaryViews, useSecondaryViewShortcuts, type SecondaryView } from './SecondaryViewMenu';
 import { CandidateMoves, type CandidatePayload } from './CandidateMoves';
-import { ContinuationBoard, normalizeContinuation, type ContinuationState } from './ContinuationBoard';
+import { ContinuationBoard, continuationKey, normalizeContinuation, type ContinuationState } from './ContinuationBoard';
 import { AnalysisPanelHost, AUXILIARY_ACTION_EVENT, CONTINUATION_CONFIG, THINKING_CONFIG, REVIEW_CONFIG, COMPARISON_CONFIG, MATE_CONFIG, type AuxiliaryAction } from './AnalysisPanel';
 import { EngineThinking } from './EngineThinking';
 import { GameReview } from './GameReview';
@@ -32,15 +33,26 @@ export const CANDIDATE_WINDOW_CONFIG: SecondaryWindowConfig = {
   defaultWidth: 760, defaultHeight: 760, minWidth: 420, minHeight: 300,
 };
 export const ANALYSIS_ACTION_EVENT = 'candidate-monitor:action';
-interface Props { onLoadStudyGame?: (branch: StudyGameBranch) => void; onOpenUsi?: () => void; onOpenEvaluation?: () => void; record: ReviewRecord; engines: EngineConfig[]; payload: CandidatePayload; isVisible: boolean; onToggle: () => void; onDismiss: () => void }
-export function CandidateMovesHost({ payload, engines, record, isVisible, onToggle, onDismiss, onOpenUsi, onOpenEvaluation, onLoadStudyGame }: Props) {
+interface Props { selection?: ContinuationState | null; onSelectionChange?: (value: ContinuationState | null) => void; onReviewChange?: (value: ReviewState) => void; onLoadStudyGame?: (branch: StudyGameBranch) => void; onOpenUsi?: () => void; onOpenEvaluation?: () => void; record: ReviewRecord; engines: EngineConfig[]; payload: CandidatePayload; isVisible: boolean; onToggle: () => void; onDismiss: () => void }
+export function CandidateMovesHost({ payload, engines, record, isVisible, onToggle, onDismiss, onOpenUsi, onOpenEvaluation, onLoadStudyGame, selection: sharedSelection, onSelectionChange, onReviewChange }: Props) {
   const thinkingHistory = useThinkingHistory();
   const { state, onAction } = useAnalysisSession(engines);
   const review = useGameReview(record, engines);
-  const mate = useMateSearch(engines, payload.currentSfen);
+  useEffect(() => { onReviewChange?.(review.state); }, [review.state, onReviewChange]);
+  const [localSelection, setLocalSelection] = useState<ContinuationState | null>(null);
+  const selection = onSelectionChange ? sharedSelection ?? null : localSelection;
+  const target = analysisTarget(selection, payload.currentSfen);
+  const [targetError, setTargetError] = useState('');
+  const lastHostSelection = useRef<ContinuationState | null>(null);
+  const selectPosition = useCallback((value: ContinuationState | null) => {
+    lastHostSelection.current = value;
+    setTargetError('');
+    if (onSelectionChange) onSelectionChange(value); else setLocalSelection(value);
+  }, [onSelectionChange]);
+  const mate = useMateSearch(engines, target.sfen);
   const [mateVisible, setMateVisible] = useState(false);
   const dismissMate = useCallback(() => setMateVisible(false), []);
-  const comparison = useEngineComparison(engines, payload.currentSfen);
+  const comparison = useEngineComparison(engines, target.sfen);
   const [comparisonVisible, setComparisonVisible] = useState(false);
   const dismissComparison = useCallback(() => setComparisonVisible(false), []);
   const [continuation, setContinuation] = useState<ContinuationState | null>(null);
@@ -54,7 +66,34 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   const [detached, setDetached] = useState(false);
   const [thinkingVisible, setThinkingVisible] = useState(false);
   const [reviewVisible, setReviewVisible] = useState(false);
-  const updateContinuation = useCallback((value: ContinuationState) => setContinuation(normalizeContinuation(value)), []);
+  useEffect(() => {
+    if (selection === lastHostSelection.current) return;
+    setContinuation(selection);
+    if (selection) setDetached(true);
+  }, [selection]);
+  const updateContinuation = useCallback((value: ContinuationState, select = true) => {
+    if (!select && selection) return;
+    const normalized = normalizeContinuation(value);
+    if (!selectionSfen(normalized)) { setTargetError('The selected position cannot be replayed.'); return; }
+    if (!normalized.context) {
+      try {
+        const positions = reviewPositions(record);
+        const rootPly = positions.indexOf(normalized.rootSfen);
+        if (rootPly >= 0 && positions.lastIndexOf(normalized.rootSfen) === rootPly) {
+          normalized.context = { record: { initialSfen: record.initialSfen, moves: [...record.moves] }, rootPly };
+        } else if (selection && selectionSfen(selection) === normalized.rootSfen) {
+          const context = selection.context;
+          const contextRecord = context ? context.record : { initialSfen: selection.rootSfen, moves: [] };
+          const moves = [...contextRecord.moves.slice(0, context?.rootPly ?? 0), ...selection.moves.slice(0, selection.step)];
+          normalized.context = { record: { initialSfen: contextRecord.initialSfen, moves }, rootPly: moves.length };
+        }
+      } catch { /* Arbitrary captured positions still support independent analysis. */ }
+    }
+    if (select) normalized.pinned = true;
+    setContinuation(normalized);
+    if (select) selectPosition(normalized);
+  }, [record, selection, selectPosition]);
+  const followLive = useCallback(() => { selectPosition(null); setContinuation(null); }, [selectPosition]);
   const detach = useCallback(() => { setContinuation(value => value ? { ...value, pinned: true } : value); setDetached(true); }, []);
   const dismissContinuation = useCallback(() => setDetached(false), []);
   const dismissReview = useCallback(() => setReviewVisible(false), []);
@@ -63,14 +102,18 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     setDetached(false);
     void WebviewWindow.getByLabel(CONTINUATION_CONFIG.label).then(win => win?.close()).catch(console.error);
   }, []);
-  const selectedPath = variationStudy.selectedId ? variationPath(variationStudy, variationStudy.selectedId) : null;
+  const displayedStudy = selection ? { ...variationStudy, selectedId: selectedVariationId(variationStudy, selection) } : variationStudy;
+  const selectedPath = displayedStudy.selectedId ? variationPath(displayedStudy, displayedStudy.selectedId) : null;
+  const reviewPly = review.state.record ? selectedRecordPly(selection, review.state.record) : undefined;
+  const reviewSelection = selection ? { ply: reviewPly === undefined ? null : reviewPly + 1,
+    best: selection.reviewSelection?.snapshot === reviewSnapshotKey(review.state) && selection.reviewSelection.best } : undefined;
   const branchRecord = selectedPath ? { initialSfen: selectedPath[0].sfen, moves: selectedPath.slice(1).map(node => node.move!) } : undefined;
   const startReview = (engineId: string, seconds: number, scope?: 'game' | 'branch') => {
     if (scope === 'branch' && !branchRecord?.moves.length) return;
     review.start(engineId, seconds, scope === 'branch' ? branchRecord : record);
   };
   const analysisPayload: CandidatePayload = {
-    ...payload, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy, variationError, variationCanUndo: variationHistory.length > 0,
+    ...payload, analysisTarget: target, targetError, reviewSelection, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy: displayedStudy, variationError, variationCanUndo: variationHistory.length > 0,
     review: { state: review.state, record, branch: branchRecord, engines: engines.map(({ id, name, display_name, enabled, is_favorite }) => ({ id, name, display_name, enabled, is_favorite })) }, continuation, continuationDetached: detached,
     searches: state.search ? [state.search] : payload.searches,
     engineNames: { ...payload.engineNames, ...(state.search ? { [state.search.engineId]: state.engineName ?? 'Analysis engine' } : {}) },
@@ -96,20 +139,20 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     }
   };
   const previewReview = useCallback((row: ReviewRow, best: boolean) => {
-    updateContinuation({ rootSfen: row.rootSfen, moves: best ? [...row.bestLine] : row.playedLine?.length ? [...row.playedLine] : [row.move], step: 0, pinned: true, source: `Review move ${row.ply} · ${best ? 'Engine line' : 'Played move'}` });
+    updateContinuation({ context: review.state.record ? { record: review.state.record, rootPly: row.ply - 1 } : undefined, reviewSelection: { snapshot: reviewSnapshotKey(review.state), ply: row.ply, best }, rootSfen: row.rootSfen, moves: best ? [...row.bestLine] : row.playedLine?.length ? [...row.playedLine] : [row.move], step: 0, pinned: true, source: `Review move ${row.ply} · ${best ? 'Engine line' : 'Played move'}` });
     setDetached(true);
-  }, [updateContinuation]);
+  }, [updateContinuation, review.state]);
   const variationAction = (action: VariationAction) => {
     try {
       if (action.type === 'variation-load-game') {
         if (!onLoadStudyGame) throw new Error('Study game loading is unavailable.');
-        const branch = studyGameBranch(variationStudy, action.id);
-        if (variationStudy.selectedId !== action.id || branch.key !== action.key) throw new Error('The selected branch changed. Select it again before loading.');
+        const branch = studyGameBranch(displayedStudy, action.id);
+        if (displayedStudy.selectedId !== action.id || branch.key !== action.key) throw new Error('The selected branch changed. Select it again before loading.');
         onLoadStudyGame(branch);
         setVariationError('');
         return;
       }
-      let next = variationStudy;
+      let next = displayedStudy;
       if (action.type === 'variation-undo') { next = variationHistory.at(-1) ?? next; setVariationHistory(values => values.slice(0, -1)); }
       else if (action.type === 'variation-save' && continuation) next = saveVariation(next, continuation.rootSfen, continuation.moves, continuation.source);
       else if (action.type === 'variation-add' && continuation) next = saveVariation(next, continuation.rootSfen, [...continuation.moves.slice(0, continuation.step), action.move], 'Manual branch');
@@ -130,22 +173,32 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       catch { setVariationError('The study is available in this session, but local storage could not save it. Export JSON to keep a copy.'); }
     } catch (error) { setVariationError(error instanceof Error ? error.message : 'Could not update the study.'); }
   };
+  const analysisHandler = useRef<(action: AnalysisAction) => void>(() => {});
+  analysisHandler.current = action => {
+    if (action.type === 'start' && (!target.sfen || action.rootSfen !== target.sfen || (action.targetKey !== undefined && action.targetKey !== target.key))) {
+      setTargetError('The selected analysis position changed. Start the search again.'); return;
+    }
+    setTargetError('');
+    onAction(action);
+  };
+  const handleAnalysisAction = useCallback((action: AnalysisAction) => analysisHandler.current(action), []);
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen<AnalysisAction>(ANALYSIS_ACTION_EVENT, event => onAction(event.payload)).then(fn => { if (disposed) fn(); else unlisten = fn; });
+    void listen<AnalysisAction>(ANALYSIS_ACTION_EVENT, event => analysisHandler.current(event.payload)).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(console.error);
     return () => { disposed = true; unlisten?.(); };
-  }, [onAction]);
+  }, []);
   const auxiliaryHandler = useRef<(action: AuxiliaryAction) => void>(() => {});
   auxiliaryHandler.current = action => {
     if (action.type === 'thinking-clear' || action.type === 'thinking-preview') thinkingAction(action);
     else if (action.type === 'mate-start' || action.type === 'mate-stop') mate.onAction(action);
     else if (action.type === 'comparison-start' || action.type === 'comparison-stop') comparison.onAction(action as ComparisonAction);
     else if (action.type.startsWith('variation-')) variationAction(action as VariationAction);
-    else if (action.type === 'continuation-step') setContinuation(value => value ? normalizeContinuation({ ...value, step: action.step }) : value);
+    else if (action.type === 'continuation-step' && continuation && (!action.key || action.key === continuationKey(continuation))) updateContinuation({ ...continuation, step: action.step });
+    else if (action.type === 'follow-live') followLive();
     else if (action.type === 'continuation-embed') embed();
     else if (action.type === 'continuation-detach') detach();
-    else if (action.type === 'continuation-change') updateContinuation(action.value);
+    else if (action.type === 'continuation-change' && (action.expectedKey === undefined || action.expectedKey === (continuation ? continuationKey(continuation) : null))) updateContinuation(action.value, action.select !== false);
     else if (action.type === 'review-start') startReview(action.engineId, action.seconds, action.scope);
     else if (action.type === 'review-stop') review.stop();
     else if (action.type === 'review-preview') {
@@ -156,7 +209,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen<AuxiliaryAction>(AUXILIARY_ACTION_EVENT, event => auxiliaryHandler.current(event.payload)).then(fn => { if (disposed) fn(); else unlisten = fn; });
+    void listen<AuxiliaryAction>(AUXILIARY_ACTION_EVENT, event => auxiliaryHandler.current(event.payload)).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(console.error);
     return () => { disposed = true; unlisten?.(); };
   }, []);
 
@@ -189,23 +242,23 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     <section hidden={poppedOut || !isVisible} className="secondary-panel-dock" aria-label="Candidate Moves panel">
 
               <SecondaryPanelFrame id="candidates" active={isVisible && !poppedOut}>{(floating, dock) =>
-          <CandidateMoves payload={analysisPayload} onAnalysisAction={onAction} onContinuationChange={updateContinuation} onDetachContinuation={detach} onEmbedContinuation={embed} isVisible onToggle={onToggle} onDock={floating ? dock : undefined} onPopOut={() => void popOut()} />
+          <CandidateMoves payload={analysisPayload} onAnalysisAction={handleAnalysisAction} onContinuationChange={updateContinuation} onFollowLive={followLive} onDetachContinuation={detach} onEmbedContinuation={embed} isVisible onToggle={onToggle} onDock={floating ? dock : undefined} onPopOut={() => void popOut()} />
         }</SecondaryPanelFrame>
       {error && <p role="alert">{error}</p>}
     </section>
     <AnalysisPanelHost visible={detached} onReturn={detach} config={CONTINUATION_CONFIG} payload={analysisPayload} onDismiss={dismissContinuation}>
       <button onClick={embed}>Reattach to Candidate Moves</button>{continuation && <ContinuationBoard value={continuation} onAddMove={move => variationAction({ type: 'variation-board-add', ...move })} onStep={step => updateContinuation({ ...continuation, step })} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} />}
-      <VariationTree canLoadGame={Boolean(onLoadStudyGame)} study={variationStudy} continuation={continuation} error={variationError} canUndo={variationHistory.length > 0} onAction={variationAction} />
+      <VariationTree canLoadGame={Boolean(onLoadStudyGame)} study={displayedStudy} continuation={continuation} error={variationError} canUndo={variationHistory.length > 0} onAction={variationAction} />
     </AnalysisPanelHost>
     <AnalysisPanelHost visible={thinkingVisible} onReturn={() => setThinkingVisible(true)} config={THINKING_CONFIG} payload={thinkingPayload} onDismiss={dismissThinking}><EngineThinking payload={thinkingPayload} onHistoryAction={thinkingAction} /></AnalysisPanelHost>
     <AnalysisPanelHost visible={mateVisible} onReturn={() => setMateVisible(true)} config={MATE_CONFIG} payload={analysisPayload} onDismiss={dismissMate}>
-      <MateSearch state={mate.state} engines={analysisPayload.mate!.engines} capabilities={mate.capabilities} currentSfen={payload.currentSfen} onAction={mate.onAction} onPreview={value => { updateContinuation(value); setDetached(true); }} />
+      <MateSearch state={mate.state} engines={analysisPayload.mate!.engines} capabilities={mate.capabilities} currentSfen={target.sfen} targetLabel={target.label} onAction={mate.onAction} onPreview={value => { updateContinuation(value); setDetached(true); }} />
     </AnalysisPanelHost>
     <AnalysisPanelHost visible={comparisonVisible} onReturn={() => setComparisonVisible(true)} config={COMPARISON_CONFIG} payload={analysisPayload} onDismiss={dismissComparison}>
-      <EngineComparison state={comparison.state} engines={analysisPayload.comparison!.engines} currentSfen={payload.currentSfen} onAction={comparison.onAction} onPreview={value => { updateContinuation(value); setDetached(true); }} />
+      <EngineComparison state={comparison.state} engines={analysisPayload.comparison!.engines} currentSfen={target.sfen} targetLabel={target.label} onAction={comparison.onAction} onPreview={value => { updateContinuation(value); setDetached(true); }} />
     </AnalysisPanelHost>
     <AnalysisPanelHost visible={reviewVisible} onReturn={() => setReviewVisible(true)} config={REVIEW_CONFIG} payload={analysisPayload} onDismiss={dismissReview}>
-      <GameReview state={review.state} record={record} branch={branchRecord} engines={engines} onStart={startReview} onStop={review.stop} onPreview={previewReview} />
+      <GameReview selection={reviewSelection} state={review.state} record={record} branch={branchRecord} engines={engines} onStart={startReview} onStop={review.stop} onPreview={previewReview} />
     </AnalysisPanelHost>
   </>;
 }

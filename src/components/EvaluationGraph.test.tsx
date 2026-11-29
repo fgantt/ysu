@@ -93,3 +93,17 @@ it('keeps the interpretation headline visible and lets users expand the longer d
   fireEvent.click(view.getByText('Evaluation details'));
   expect(details.open).toBe(true);
 });
+
+it('selects exact positions by click or keyboard and leaves unscored selections explicit', () => {
+  const select = vi.fn();
+  const workspace = { record: { initialSfen: 'unused', moves: ['7g7f', '3c3d'] }, key: 'review', source: 'review' as const, hasReview: true, selectedPly: 1 };
+  const props = { points: [{ ply: 0, score: 100, engineId: 'review' }, { ply: 1, score: -80, engineId: 'review' }], workspace, isVisible: true, onToggle: vi.fn(), onSelectPosition: select };
+  const view = render(<EvaluationGraph {...props} />);
+  expect(view.getByText('-80 cp')).toBeTruthy();
+  fireEvent.click(view.getByRole('button', { name: 'Inspect position 0: 100 cp' }));
+  expect(select).toHaveBeenLastCalledWith(0);
+  fireEvent.keyDown(view.getByRole('button', { name: 'Inspect position 1: -80 cp' }), { key: 'Enter' });
+  expect(select).toHaveBeenLastCalledWith(1);
+  view.rerender(<EvaluationGraph {...props} workspace={{ ...workspace, selectedPly: 2 }} />);
+  expect(view.getByText('Selected position has no score')).toBeTruthy();
+});

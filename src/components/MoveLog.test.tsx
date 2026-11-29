@@ -1,10 +1,20 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import MoveLog from './MoveLog';
 const moves = ['7g7f', '3c3d', '2g2f', '8c8d', '2f2e'].map(usi => ({ move: { usi } }));
 const rowNumbers = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent);
 
 describe('Move History', () => {
+  it('selects the original ply in either order, including a Gote start and the initial position', () => {
+    const select = vi.fn();
+    render(<MoveLog moves={[{ move: { type: 'start' } }, ...moves]} notation="usi" startColor="white" selectedPly={2} onSelectPosition={select} />);
+    expect(screen.getByRole('button', { name: /after move 2:/ })).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(screen.getByRole('button', { name: 'Newest moves first' }));
+    fireEvent.click(screen.getByRole('button', { name: /after move 4:/ }));
+    expect(select).toHaveBeenLastCalledWith(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect starting position' }));
+    expect(select).toHaveBeenLastCalledWith(0);
+  });
   it('defaults to ascending pairs and scrolls on every added move, including the second move of a pair', () => {
     const view = render(<MoveLog moves={moves.slice(0, 3)} notation="usi" />);
     const area = screen.getByRole('region', { name: 'Move history list' });

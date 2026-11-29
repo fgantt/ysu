@@ -9,6 +9,9 @@ import { emptyReview, reviewSnapshotKey, type ReviewState } from '../usi/gameRev
 import type { ComparisonState } from '../usi/engineComparison';
 import { saveVariation, emptyStudy, VARIATION_STORAGE_KEY } from '../utils/variationTree';
 import type { CandidatePayload } from './CandidateMoves';
+import { analysisTarget, recordSelection } from '../utils/analysisWorkspace';
+import { reviewPositions } from '../usi/gameReview';
+import { continuationKey } from './ContinuationBoard';
 
 const analysisAction = vi.hoisted(() => vi.fn());
 const reviewStart = vi.hoisted(() => vi.fn());
@@ -153,7 +156,7 @@ it('opens comparison continuations in the shared study without changing the main
   const view = render(<CandidateMovesHost payload={payload} record={record} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
   act(() => fireEvent.keyDown(window, { code: 'Digit4', ctrlKey: true, altKey: true }));
   act(() => view.getByRole('button', { name: /Preview continuation/ }).click());
-  expect(view.getByText(/A candidate 1/)).toBeTruthy();
+  expect(view.getAllByText(/A candidate 1/).length).toBeGreaterThan(0);
   act(() => view.getByRole('button', { name: 'Save preview line' }).click());
   expect(view.getByRole('button', { name: '1. 2g2f' })).toBeTruthy();
   expect(record.moves).toEqual(['7g7f']);
@@ -174,7 +177,7 @@ it('opens validated mate lines as independent saved study branches', () => {
   const view = render(<CandidateMovesHost payload={payload} record={record} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
   act(() => fireEvent.keyDown(window, { code: 'Digit3', ctrlKey: true, altKey: true }));
   act(() => view.getByRole('button', { name: 'Preview mate line' }).click());
-  expect(view.getByText(/Apery mate line/)).toBeTruthy();
+  expect(view.getAllByText(/Apery mate line/).length).toBeGreaterThan(0);
   act(() => view.getByRole('button', { name: 'Save preview line' }).click());
   expect(view.getByRole('button', { name: '1. G*5b' })).toBeTruthy();
   expect(record.moves).toEqual(['7g7f']);
@@ -312,4 +315,45 @@ it('toggles each analysis panel twice and keeps menu open requests idempotent', 
   act(() => window.dispatchEvent(new CustomEvent('secondary-view:open', { detail: 'thinking' })));
   act(() => window.dispatchEvent(new CustomEvent('secondary-view:open', { detail: 'thinking' })));
   expect(view.getByRole('region', { name: 'Engine Thinking panel' })).toBeTruthy();
+});
+
+const analysisEngine = { id: 'analysis', name: 'Analysis', display_name: 'Analysis', enabled: true, is_builtin: false, path: '/engine', created_at: '', is_favorite: false };
+it('analyzes the selected study position and returns explicitly to the live game', async () => {
+  const study = saveVariation(emptyStudy(), InitialPositionSFEN.STANDARD, ['2g2f', '8c8d'], 'Study');
+  localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(study));
+  const props = { payload, record, engines: [analysisEngine], isVisible: true, onToggle: vi.fn(), onDismiss: vi.fn() };
+  const view = render(<CandidateMovesHost {...props} />);
+  fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true, altKey: true });
+  fireEvent.click(view.getByRole('button', { name: '2. 8c8d' }));
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  const root = reviewPositions({ initialSfen: payload.currentSfen, moves: ['2g2f', '8c8d'] })[2];
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'start', rootSfen: root }));
+  const nextLive = reviewPositions({ initialSfen: payload.currentSfen, moves: ['7g7f'] })[1];
+  view.rerender(<CandidateMovesHost {...props} payload={{ ...payload, currentSfen: nextLive, searches: [{ ...payload.searches[0], rootSfen: nextLive, lines: [{ rank: 1, moves: ['3c3d'] }] }] }} />);
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: root }));
+  fireEvent.click(view.getByRole('button', { name: 'Use live game position' }));
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: nextLive }));
+  expect(record.moves).toEqual(['7g7f']);
+});
+
+it('opens a shared history selection and rejects stale native start and playback requests', async () => {
+  const snapshot = { initialSfen: payload.currentSfen, moves: ['7g7f', '3c3d'] };
+  const selection = recordSelection(snapshot, 1);
+  const props = { payload, record: snapshot, engines: [analysisEngine], selection, onSelectionChange: vi.fn(), isVisible: true, onToggle: vi.fn(), onDismiss: vi.fn() };
+  const view = render(<CandidateMovesHost {...props} />);
+  await act(async () => { await Promise.resolve(); });
+  expect(view.getByText('Move 1 / 2')).toBeTruthy();
+  const target = analysisTarget(selection, payload.currentSfen);
+  act(() => handlers.get('candidate-monitor:action')?.({ payload: { type: 'start', engineId: 'analysis', candidates: 1, seconds: 1, rootSfen: target.sfen, targetKey: 'stale' } }));
+  expect(analysisAction).not.toHaveBeenCalled();
+  act(() => handlers.get('candidate-monitor:action')?.({ payload: { type: 'start', engineId: 'analysis', candidates: 1, seconds: 1, rootSfen: target.sfen, targetKey: target.key } }));
+  expect(analysisAction).toHaveBeenCalledOnce();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'continuation-step', step: 2, key: 'old line' } }));
+  expect(props.onSelectionChange).not.toHaveBeenCalled();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'continuation-change', select: false, value: { ...selection, step: 0 } } }));
+  expect(view.getByText('Move 1 / 2')).toBeTruthy();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'continuation-step', step: 2, key: continuationKey(selection) } }));
+  expect(props.onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ step: 2 }));
 });

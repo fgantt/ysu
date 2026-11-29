@@ -2,9 +2,9 @@ export const analysisGuides = {
   "candidates": {
   "title": "Using Candidate Moves",
   "steps": [
-    "Choose View → Candidate Moves. Select an Analysis engine, Candidates, and Search time, then choose Analyze position. This uses a separate engine on a captured main-board position and leaves the game unchanged. Stop analysis cancels the search; Show game searches returns to playing-engine results.",
+    "Choose View → Candidate Moves. Select an Analysis engine, Candidates, and Search time, then choose Analyze position. The Analysis target identifies the live game or selected preview position. History clicks, graph points, saved study nodes, and continuation steps select that target without changing the running game. Use live game position returns to the board on which play continues. Stop analysis cancels the search; Show game searches returns to playing-engine results.",
     "Candidate count depends on the engine’s advertised MultiPV support. Up to five reported lines are shown with rank, score, continuation, and available search metrics. Positive normalized scores favor Sente, negative favor Gote; mate and bounded scores have separate labels. An earlier-position notice means the line belongs to a previous captured board.",
-    "Select a candidate to preview it. Use Pin continuation to keep that line while search reports change; unpin to follow the selection again. Separate Continuation Board opens the shared preview and Variation Tree; Reattach Continuation Board returns the preview to Candidate Moves.",
+    "Select a candidate to pin its preview and analysis target while search reports change. Use Pin continuation to capture a passive preview; unpin or choose Use live game position to follow the live game again. Separate Continuation Board opens the shared preview and Variation Tree; Reattach Continuation Board returns the preview to Candidate Moves.",
     "Keep analysis engine ready between searches is optional. Matching engine settings reuse the process; changing engine/options/candidate count starts a fresh process. Close analysis engine releases it, and idle engines close after two minutes. Stop analysis, errors, and Show game searches also release it. Hiding the panel does not stop the search."
   ]
 },
@@ -12,7 +12,7 @@ export const analysisGuides = {
   "title": "Using Continuation Board",
   "steps": [
     "Open View → Continuation Board / Variation Tree, or preview a candidate, reviewed move, comparison candidate, mate line, or saved search. Each preview starts at its own captured position and does not navigate or play moves on the main board.",
-    "Use Start, Previous, Next, and End, or click a move in the continuation list. Move 0 is the captured starting position. Navigation stops before an illegal move if the line cannot be fully replayed.",
+    "Use Start, Previous, Next, and End, or click a move in the continuation list. These controls also select the position used by dedicated analysis. Move 0 is the captured starting position. Navigation stops before an illegal move if the line cannot be fully replayed.",
     "In the separate Continuation Board, enable Enter variation on board to explore your own line. Select a piece or a piece in hand, then a highlighted destination; choose promotion when asked. Each legal move saves a study branch at the current preview step. The embedded Candidate Moves preview is for playback.",
     "Use the Variation Tree below the board to save and revisit lines, add comments, or transfer the study. Reattach to Candidate Moves returns the preview to that panel."
   ]
@@ -29,7 +29,7 @@ export const analysisGuides = {
   "mate": {
   "title": "Using Mate Search",
   "steps": [
-    "Choose View → Mate Search. Select a Mate engine and Mate search time, then Search for mate. This searches for a forced checking mate for the side to move on the captured main-board position, using a separate engine.",
+    "Choose View → Mate Search. Select a Mate engine and Mate search time, then Search for mate. This searches for a forced checking mate for the side to move at the shared analysis target, using a separate engine.",
     "For a puzzle, expand Search a custom SFEN, paste the position, and choose Search custom position. This position is used only for the search. Stop mate search cancels it; startup time is additional to the requested search time.",
     "Read the status: a reported mate has a principal line checked for legal replay, attacking checks, and final checkmate; alternative defenses rely on the engine’s search. No checking mate, timed out, unsupported, and failed are different outcomes. A normal mate score does not establish dedicated solver support.",
     "Choose Preview mate line when available to play it back on Continuation Board. Expand Engine mate reply for the raw response, or Download mate result and settings after the search. A different-position notice means the result uses a custom or earlier captured position."
@@ -38,7 +38,7 @@ export const analysisGuides = {
   "comparison": {
   "title": "Using Engine Comparison",
   "steps": [
-    "Choose View → Engine Comparison and select two different engine configurations. Choose Search budget (Time, Depth, or Nodes), its value, and Candidates per engine, then Compare position. Both independent engines receive the same captured position and requested budget.",
+    "Choose View → Engine Comparison and select two different engine configurations. Choose Search budget (Time, Depth, or Nodes), its value, and Candidates per engine, then Compare position. Both independent engines receive the shared analysis target and the same requested budget.",
     "Time choices are 1–60 seconds; depth accepts 1–100 plies and nodes accepts 1–1,000,000,000. Depth/node searches have a 60-second safety limit. Engine support varies and equal budgets do not imply equal strength. Inspect reported depth, nodes, time, and effective settings rather than assuming identical work.",
     "Stop both engines retains partial results. Compare preferred first moves and normalized scores: positive favors Sente. A numeric difference is unavailable for missing, mate, or bounded scores. Select a result line to preview it on Continuation Board without playing it in the game.",
     "Download comparison results and settings preserves the run as JSON. The latest finished or stopped comparison is restored locally when available without starting a new search. Earlier captured position means the result belongs to another board; choose Compare position to run again on the current board."
@@ -56,8 +56,8 @@ export const analysisGuides = {
   "evaluation": {
   "title": "Using Evaluation",
   "steps": [
-    "Choose View → Evaluation during an engine-backed game. Points appear when a game engine completes a scored search. This panel displays those evaluations; it does not start a separate analysis.",
-    "The horizontal axis is move number and the vertical axis shows score in thousands of centipawns. Positive values favor Sente, negative favor Gote, and zero is even. Hover over a point for its move and exact score; the headline and Evaluation details describe the latest position and trend.",
+    "Choose View → Evaluation and select Game searches or Game Review. Review points also work in human games and use the captured review record. Forced review plots the best-move search before each move; the restricted played-move score is not treated as an after-move position score. The graph does not start a search.",
+    "The horizontal axis is the number of moves played at a position; 0 is the starting position. The vertical axis shows score in thousands of centipawns. Positive values favor Sente, negative favor Gote, and zero is even. Hover over a point for its exact score, or click it (Enter/Space when focused) to select that captured position in Continuation Board, history, review, and dedicated analysis. Unscored positions have no invented value. Earlier game and branch graphs are labeled.",
     "The plotted line is capped visually at ±2,000 cp; the point tooltip and current score retain the actual evaluation. Scores are engine estimates, not win probabilities or guaranteed outcomes. Resize the panel to give the graph more room."
   ]
 },

@@ -11,7 +11,7 @@ import { useSecondaryWindowHost, type SecondaryWindowConfig } from '../hooks/use
 import './AnalysisPanel.css';
 
 export const AUXILIARY_ACTION_EVENT = 'analysis-panels:action';
-export type AuxiliaryAction = import('../utils/thinkingHistory').ThinkingAction | MateSearchAction | ComparisonAction | VariationAction | { type: 'continuation-step'; step: number } | { type: 'continuation-embed' } | { type: 'continuation-change'; value: ContinuationState } | { type: 'continuation-detach' } | { type: 'review-start'; engineId: string; seconds: number; scope?: 'game' | 'branch' } | { type: 'review-stop' } | { type: 'review-preview'; ply: number; best: boolean; rootSfen: string; snapshot: string };
+export type AuxiliaryAction = import('../utils/thinkingHistory').ThinkingAction | MateSearchAction | ComparisonAction | VariationAction | { type: 'continuation-step'; step: number; key?: string } | { type: 'continuation-embed' } | { type: 'continuation-change'; value: ContinuationState; select?: boolean; expectedKey?: string | null } | { type: 'follow-live' } | { type: 'continuation-detach' } | { type: 'review-start'; engineId: string; seconds: number; scope?: 'game' | 'branch' } | { type: 'review-stop' } | { type: 'review-preview'; ply: number; best: boolean; rootSfen: string; snapshot: string };
 export const THINKING_CONFIG: SecondaryWindowConfig = {
   label: 'thinking-monitor', route: '/monitor/thinking', queryKey: 'state', updateEvent: 'thinking-monitor:state', closeEvent: 'thinking-monitor:closed', boundsKey: 'shogi-thinking-window-bounds', title: 'Engine Thinking', errorNoun: 'engine thinking', defaultWidth: 700, defaultHeight: 460, minWidth: 420, minHeight: 300,
 };

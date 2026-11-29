@@ -6,8 +6,8 @@ import type { ContinuationState } from './ContinuationBoard';
 import './EngineComparison.css';
 
 export interface ComparisonEngine { id: string; name: string; maxCandidates: number }
-interface Props { state: ComparisonState; engines: ComparisonEngine[]; currentSfen: string; onAction: (action: ComparisonAction) => void; onPreview: (value: ContinuationState) => void }
-export function EngineComparison({ state, engines, currentSfen, onAction, onPreview }: Props) {
+interface Props { state: ComparisonState; engines: ComparisonEngine[]; currentSfen: string; targetLabel?: string; onAction: (action: ComparisonAction) => void; onPreview: (value: ContinuationState) => void }
+export function EngineComparison({ state, engines, currentSfen, targetLabel, onAction, onPreview }: Props) {
   const [leftId, setLeftId] = useState(state.engines?.[0]?.id ?? '');
   const [rightId, setRightId] = useState(state.engines?.[1]?.id ?? '');
   const [seconds, setSeconds] = useState(state.budget?.kind === 'time' ? state.budget.value : state.seconds ?? 5);
@@ -24,6 +24,7 @@ export function EngineComparison({ state, engines, currentSfen, onAction, onPrev
   const difference = comparable && state.rootSfen ? (best[0]!.score! - best[1]!.score!) * (state.rootSfen.split(' ')[1] === 'w' ? -1 : 1) : null;
   const finished = state.sides.every(side => side.status === 'complete');
   return <section aria-label="Engine Comparison">
+    {targetLabel && <p>Analysis target: {targetLabel}</p>}
     <p>Two independent engines search the same captured position with equal time, depth or node budgets and the same candidate count. Scores favor Sente when positive.</p>
     <p>Temporary settings target 2 threads / 128 MB per engine where advertised, adjusted to its supported limits; other saved settings remain engine-specific. Equal budgets do not imply equal strength; depth and node counts can differ in meaning between engines.</p>
     <div className="comparison-controls">

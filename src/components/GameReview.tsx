@@ -3,8 +3,9 @@ import type { EngineConfig } from '../types/engine';
 import { recordKey, reviewSnapshotKey, type ReviewRecord, type ReviewRow, type ReviewState } from '../usi/gameReview';
 import './GameReview.css';
 export type ReviewEngineChoice = Pick<EngineConfig, 'id' | 'name' | 'display_name' | 'enabled' | 'is_favorite'>;
-interface Props { state: ReviewState; record: ReviewRecord; branch?: ReviewRecord; engines: ReviewEngineChoice[]; onStart: (engineId: string, seconds: number, scope?: 'game' | 'branch') => void; onStop: () => void; onPreview: (row: ReviewRow, best: boolean) => void }
-export function GameReview({ state, record, branch, engines, onStart, onStop, onPreview }: Props) {
+export interface ReviewSelection { ply: number | null; best: boolean }
+interface Props { state: ReviewState; record: ReviewRecord; branch?: ReviewRecord; selection?: ReviewSelection; engines: ReviewEngineChoice[]; onStart: (engineId: string, seconds: number, scope?: 'game' | 'branch') => void; onStop: () => void; onPreview: (row: ReviewRow, best: boolean) => void }
+export function GameReview({ state, record, branch, engines, onStart, onStop, onPreview, selection: sharedSelection }: Props) {
   const [scope, setScope] = useState<'game' | 'branch'>('game');
   const selectedRecord = scope === 'branch' && branch ? branch : record;
   const [engineId, setEngineId] = useState('');
@@ -16,8 +17,10 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
   const engine = engines.find(value => value.enabled && value.id === engineId) ?? engines.find(value => value.enabled && value.is_favorite) ?? engines.find(value => value.enabled);
   const busy = ['running', 'stopping'].includes(state.status);
   const rows = onlyFlagged ? state.rows.filter(row => row.loss !== undefined && row.loss >= 150) : state.rows;
-  const selectedIndex = Math.max(0, rows.findIndex(row => selection?.snapshot === snapshot && row.ply === selection.ply));
+  const selectedIndex = sharedSelection ? rows.findIndex(row => row.ply === sharedSelection.ply)
+    : Math.max(0, rows.findIndex(row => selection?.snapshot === snapshot && row.ply === selection.ply));
   const selected = rows[selectedIndex];
+  const useBest = sharedSelection?.best ?? best;
   const preview = (row: ReviewRow, useBest: boolean) => {
     setSelection({ snapshot, ply: row.ply });
     setBest(useBest);
@@ -25,7 +28,7 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
   };
   const navigate = (index: number) => {
     const row = rows[index];
-    if (row) preview(row, best && row.bestLine.length > 0);
+    if (row) preview(row, useBest && row.bestLine.length > 0);
   };
   const changed = state.record && recordKey(state.record) !== recordKey(selectedRecord);
   return <section aria-label="Game review">
@@ -52,13 +55,14 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
       </div>
       <label>Reviewed move<select aria-label="Reviewed move" value={selected.ply} onChange={event => navigate(rows.findIndex(row => row.ply === Number(event.target.value)))}>{rows.map(row => <option key={row.ply} value={row.ply}>{row.ply}. {row.side} {row.move}</option>)}</select></label>
       <div className="analysis-buttons">
-        <button aria-pressed={!(best && selected.bestLine.length > 0)} onClick={() => preview(selected, false)}>Show played continuation</button>
-        <button aria-pressed={best && selected.bestLine.length > 0} disabled={!selected.bestLine.length} onClick={() => preview(selected, true)}>Show best continuation</button>
+        <button aria-pressed={!(useBest && selected.bestLine.length > 0)} onClick={() => preview(selected, false)}>Show played continuation</button>
+        <button aria-pressed={useBest && selected.bestLine.length > 0} disabled={!selected.bestLine.length} onClick={() => preview(selected, true)}>Show best continuation</button>
       </div>
       <p>Move {selected.ply} · {selected.side} · {selectedIndex + 1} of {rows.length}{onlyFlagged ? ' flagged reviewed moves' : ' reviewed moves'}. Previews start before the selected move and leave the main game unchanged.</p>
       <details><summary>Captured starting position</summary><code>{selected.rootSfen}</code></details>
       <small>With a navigation button focused, use ← / → or Home / End. Step through the line in Continuation Board.</small>
     </div>}
+    {sharedSelection && !selected && rows.length > 0 && <p>The selected position has no matching reviewed move{onlyFlagged ? ' in this filter' : ''}. Select a review row below.</p>}
     <ol className="review-moves">{rows.map(row => <li key={row.ply} aria-current={selected?.ply === row.ply ? 'step' : undefined} className={row.loss !== undefined && row.loss >= 150 ? 'review-flagged' : ''}>
       <strong>{row.ply}. {row.side} {row.move}</strong><span>{row.loss !== undefined ? `Estimated loss: ${row.loss} cp` : 'Loss unavailable (missing, bounded or mate score)'}</span>
       <small>{state.method === 'forced' ? 'Best / played: ' : ''}{row.before !== undefined ? `${row.before > 0 ? '+' : ''}${row.before} cp` : 'Unavailable'} → {row.after !== undefined ? `${row.after > 0 ? '+' : ''}${row.after} cp` : 'Unavailable'} · Sente perspective</small>

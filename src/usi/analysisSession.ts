@@ -6,7 +6,7 @@ import { updateCandidateSearch, type CandidateSearch } from '../utils/candidateA
 export type AnalysisStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'complete' | 'stopped' | 'error';
 export interface AnalysisState { status: AnalysisStatus; reuseEnabled?: boolean; engineReady?: boolean; engineRetained?: boolean; reused?: boolean; search?: CandidateSearch; engineName?: string; error?: string; diagnostic?: string }
 export interface AnalysisRequest { engine: EngineConfig; rootSfen: string; candidates: number; seconds: number; budget?: SearchBudget; searchMoves?: string[] }
-export type AnalysisAction = { type: 'start'; engineId: string; rootSfen: string; candidates: number; seconds: number } | { type: 'stop' } | { type: 'clear' } | { type: 'reuse'; enabled: boolean } | { type: 'release' };
+export type AnalysisAction = { type: 'start'; targetKey?: string; engineId: string; rootSfen: string; candidates: number; seconds: number } | { type: 'stop' } | { type: 'clear' } | { type: 'reuse'; enabled: boolean } | { type: 'release' };
 export interface AnalysisTransport {
   listen: (id: string, onMessage: (message: string) => void, onError: (error: string) => void) => Promise<() => void>;
   options: (engineId: string) => Promise<Record<string, string>>;

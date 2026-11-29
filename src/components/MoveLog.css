@@ -9,3 +9,6 @@
 .move-log .move-table tbody { display: table-row-group; overflow: visible; max-height: none; }
 .move-log .move-table tr { display: table-row; }
 .move-log .move-table th { position: sticky; top: 0; z-index: 1; }
+.move-log-position { background: transparent; color: inherit; border: 1px solid transparent; border-radius: 3px; padding: 2px 4px; cursor: pointer; font: inherit; text-align: left; }
+.move-log-position:hover, .move-log-position:focus-visible { background: var(--color-bg-hover); border-color: var(--color-accent); }
+.move-log-position[aria-current="step"] { background: var(--color-bg-hover); border-color: var(--color-accent); font-weight: 700; }
