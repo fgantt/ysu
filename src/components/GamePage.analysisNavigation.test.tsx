@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InitialPositionSFEN } from 'tsshogi';
@@ -52,6 +52,58 @@ async function mountGame() {
 }
 
 describe('Connected analysis navigation', () => {
+  it('opens saved analysis even when no engines are installed or enabled', async () => {
+    vi.mocked(invoke).mockResolvedValue({ success: true, data: [] });
+    const controller = await mountGame();
+    const candidates = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    expect(candidates.getByRole('button', { name: 'Analyze position' })).toBeDisabled();
+    fireEvent.click(candidates.getByText(/Saved analysis for this game/, { selector: 'summary' }));
+    fireEvent.click(candidates.getByRole('button', { name: 'Open saved review' }));
+    expect(screen.getByLabelText('Reviewed move')).toHaveValue('1');
+    expect(controller.getPosition().sfen).toBe(positions[3]);
+    expect(vi.mocked(invoke).mock.calls.some(([name]) => name === 'spawn_engine')).toBe(false);
+  });
+  it('keeps analysis and notes with JSON and KIF local saves across game switches', async () => {
+    const controller = await mountGame();
+    let candidates = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    fireEvent.click(candidates.getByText(/Saved analysis for this game/, { selector: 'summary' }));
+    fireEvent.change(candidates.getByLabelText('Game analysis notes'), { target: { value: 'Remember this opening' } });
+    fireEvent.click(candidates.getByRole('button', { name: 'Save analysis notes' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Game/ }));
+    fireEvent.change(screen.getByLabelText('Game Name:'), { target: { value: 'Archive JSON' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const savedJson = JSON.parse(JSON.parse(localStorage.getItem('shogi-saved-games')!)['Archive JSON']);
+    expect(savedJson.analysis.notes).toBe('Remember this opening');
+    expect(savedJson.analysis.reviews).toHaveLength(1);
+    expect(savedJson.metadata.gameId).toBe(savedJson.analysis.gameId);
+    fireEvent.click(screen.getByRole('button', { name: /Save Game/ }));
+    fireEvent.change(screen.getByLabelText('Game Name:'), { target: { value: 'Archive KIF' } });
+    fireEvent.change(screen.getByLabelText('Save Format:'), { target: { value: 'kif' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const extras = JSON.parse(localStorage.getItem('shogi-saved-game-replay-metadata')!)['Archive KIF'];
+    expect(extras.gameId).toBe(savedJson.metadata.gameId);
+    expect(extras.analysis.notes).toBe('Remember this opening');
+
+    fireEvent.click(screen.getByRole('button', { name: /Load Game/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import/Paste' }));
+    fireEvent.change(screen.getByLabelText('Game Data:'), { target: { value: JSON.stringify({ position: record.initialSfen, moves: record.moves, metadata: { gameId: crypto.randomUUID() } }) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import Game' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Load Game' })).toBeNull());
+    candidates = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    await waitFor(() => expect(candidates.getByLabelText('Game analysis notes')).toHaveValue(''));
+    expect(candidates.queryByRole('button', { name: 'Open saved review' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Load Game/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'From Storage' }));
+    fireEvent.click(within(screen.getByText('Archive KIF').closest('li')!).getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Load Game' })).toBeNull());
+    candidates = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    await waitFor(() => expect(candidates.getByLabelText('Game analysis notes')).toHaveValue('Remember this opening'));
+    fireEvent.click(candidates.getByRole('button', { name: 'Open saved review' }));
+    expect(screen.getByLabelText('Reviewed move')).toHaveValue('1');
+    expect(controller.getPosition().sfen).toBe(positions[3]);
+    expect(vi.mocked(invoke).mock.calls.some(([name, args]) => name === 'send_usi_command' && String((args as { command?: string }).command).startsWith('go '))).toBe(false);
+  });
   it('shares history, graph, review, and analysis selection while play stays on the live board', async () => {
     const controller = await mountGame();
     const liveRecord = controller.getRecord();

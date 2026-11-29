@@ -1,3 +1,5 @@
+import { useAnalysisArchive } from '../hooks/useAnalysisArchive';
+import { analysisArchiveStore, parseAnalysisArchive, validGameId } from '../utils/analysisArchive';
 import { recordSelection, selectedRecordPly, reviewEvaluationPoints, sameRecord, analysisTarget } from '../utils/analysisWorkspace';
 import { recordKey, reviewSnapshotKey, emptyReview, type ReviewState } from '../usi/gameReview';
 import type { ContinuationState } from './ContinuationBoard';
@@ -106,6 +108,9 @@ const GamePage: React.FC<GamePageProps> = ({
     };
   };
   const controller = useShogiController();
+  const [gameId, setGameId] = useState(() => crypto.randomUUID() as string);
+  const gameIdRef = useRef(gameId);
+  const replaceGameId = (id = crypto.randomUUID() as string) => { gameIdRef.current = id; setGameId(id); };
   const [position, setPosition] = useState<ImmutablePosition | null>(null);
   const sidebarRef = useRef<GameSidebarHandle>(null);
   const [isEvaluationVisible, setIsEvaluationVisible] = useState(() => localStorage.getItem('shogi-evaluation-visible') !== 'false');
@@ -131,7 +136,7 @@ const GamePage: React.FC<GamePageProps> = ({
     candidateDisplay.flush(); // Preserve the prior search before reusing a playing engine.
     const search = { engineId, searchId: crypto.randomUUID(), rootSfen, complete: false, lines: [] };
     candidateSearchRef.current.set(engineId, search);
-    thinkingHistoryStore.record(search, engineNamesRef.current.get(engineId) ?? engineId, 'game');
+    thinkingHistoryStore.record(search, engineNamesRef.current.get(engineId) ?? engineId, 'game', undefined, { gameId: gameIdRef.current, record: { initialSfen: controller.getRecord().initialPosition.sfen, moves: controller.getRecord().moves.flatMap(node => node.move instanceof Move ? [node.move.usi] : []) } });
     setCandidateSearches([...candidateSearchRef.current.values()]);
   };
   const latestEvaluationRef = useRef(new Map<string, number>());
@@ -200,7 +205,7 @@ const GamePage: React.FC<GamePageProps> = ({
   const [isExitConfirmModalOpen, setIsExitConfirmModalOpen] = useState(false);
   const [savedGames, setSavedGames] = useState<{[key: string]: string}>({});
   const [savedReplayMetadata, setSavedReplayMetadata] = useState<{
-    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots'>;
+    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots' | 'analysis'> & { gameId?: string };
   }>({});
   const [isInCheck, setIsInCheck] = useState(false);
   const [kingInCheckSquare, setKingInCheckSquare] = useState<Square | null>(null);
@@ -211,6 +216,11 @@ const GamePage: React.FC<GamePageProps> = ({
   const clockSnapshotsRef = useRef<NonNullable<GameData['clockSnapshots']>>([]);
   const lastClockSnapshotPlyRef = useRef(0);
   
+  const archiveRecord = useMemo(() => ({ initialSfen: controller.getRecord().initialPosition.sfen,
+    moves: controller.getRecord().moves.flatMap(node => node.move instanceof Move ? [node.move.usi] : []) }), [controller, moves, position?.sfen, gameId]);
+  const archiveOwner = useMemo(() => ({ gameId, record: archiveRecord }), [gameId, archiveRecord]);
+  const archiveSnapshot = useAnalysisArchive(archiveOwner)!;
+
   // Player type state (used for UI display and controller communication)
   const [player1Type, setPlayer1Type] = useState<'human' | 'ai'>('human');
   const [player2Type, setPlayer2Type] = useState<'human' | 'ai'>('ai');
@@ -1141,6 +1151,7 @@ const GamePage: React.FC<GamePageProps> = ({
     console.log('[handleStartGame] Called with settings:', settings);
     gameStartedAtRef.current = new Date().toISOString();
     importedMetadataRef.current = {};
+    replaceGameId();
     clearUsiHistory();
     latestEvaluationRef.current.clear();
     setEvaluationPoints([]);
@@ -1726,17 +1737,23 @@ const GamePage: React.FC<GamePageProps> = ({
     // Save in the specified format
     const gameText = generateGame(gameData, format);
     const newSavedGames = { ...savedGames, [name]: gameText };
-    setSavedGames(newSavedGames);
+    const previousSaved = localStorage.getItem('shogi-saved-games');
     localStorage.setItem('shogi-saved-games', JSON.stringify(newSavedGames));
     const newReplayMetadata = {
       ...savedReplayMetadata,
       [name]: {
         appearance: gameData.appearance,
         clockSnapshots: gameData.clockSnapshots,
+        analysis: gameData.analysis, gameId: gameIdRef.current,
       },
     };
+    try { localStorage.setItem('shogi-saved-game-replay-metadata', JSON.stringify(newReplayMetadata)); }
+    catch (error) {
+      try { if (previousSaved === null) localStorage.removeItem('shogi-saved-games'); else localStorage.setItem('shogi-saved-games', previousSaved); } catch { /* Keep the open game and offer JSON export. */ }
+      throw error;
+    }
+    setSavedGames(newSavedGames);
     setSavedReplayMetadata(newReplayMetadata);
-    localStorage.setItem('shogi-saved-game-replay-metadata', JSON.stringify(newReplayMetadata));
     setIsSaveModalOpen(false);
   };
 
@@ -1745,7 +1762,10 @@ const GamePage: React.FC<GamePageProps> = ({
     const format = gameText ? detectFormat(gameText) : null;
     const parsed = format ? parseGame(gameText, format) : null;
     if (!parsed?.success || !parsed.data) throw new Error(parsed?.error || 'Unknown saved game format');
-    await handleLoadFromText(parsed.data);
+    const extras = savedReplayMetadata[name];
+    await handleLoadFromText({ ...parsed.data, analysis: parsed.data.analysis ?? extras?.analysis,
+      clockSnapshots: parsed.data.clockSnapshots ?? extras?.clockSnapshots,
+      metadata: { ...parsed.data.metadata, gameId: parsed.data.metadata.gameId ?? extras?.gameId } });
     setIsLoadModalOpen(false);
   };
 
@@ -1753,6 +1773,11 @@ const GamePage: React.FC<GamePageProps> = ({
     // Build first: a malformed suffix must not replace the current game.
     const validated = gameDataFromRecord(createGameRecord(gameData));
     gameData = { ...gameData, ...validated, metadata: { ...gameData.metadata, ...validated.metadata } };
+    const embedded = gameData.analysis ? parseAnalysisArchive(JSON.stringify(gameData.analysis)) : undefined;
+    const loadedGameId = gameData.metadata.gameId ?? embedded?.gameId ?? crypto.randomUUID();
+    if (!validGameId(loadedGameId)) throw new Error('Invalid game identifier.');
+    if (embedded && (embedded.gameId !== loadedGameId || embedded.rootSfen !== gameData.position)) throw new Error('The analysis archive belongs to a different game.');
+    gameData.analysis = embedded;
     playingGenerationRef.current++;
     const generation = playingGenerationRef.current;
     playingMessagesSuspended.current = true;
@@ -1764,6 +1789,8 @@ const GamePage: React.FC<GamePageProps> = ({
     if (stopped.some(result => result.status === 'rejected' || (!result.value.success && !result.value.message?.includes('Engine not found')))) {
       throw new Error('A playing engine could not be stopped. The current record is unchanged. Retry loading or start a new game.');
     }
+    if (gameData.analysis) analysisArchiveStore.importArchive({ gameId: loadedGameId, record: { initialSfen: gameData.position, moves: gameData.moves.filter(move => move !== 'resign') } }, JSON.stringify(gameData.analysis));
+    replaceGameId(loadedGameId);
     controller.setPlayerTypes('human', 'human');
     controller.setRecommendationsEnabled(false);
     controller.setDisableAutoEngineMove(true);
@@ -1817,9 +1844,11 @@ const GamePage: React.FC<GamePageProps> = ({
     
     return {
       ...recordData,
+      analysis: archiveSnapshot.archive.searches.length || archiveSnapshot.archive.reviews.length || archiveSnapshot.archive.notes ? archiveSnapshot.archive : undefined,
       metadata: {
         ...recordData.metadata,
         ...importedMetadataRef.current,
+        gameId,
         date: gameStartedAtRef.current,
         player1Name: importedMetadataRef.current.player1Name ?? playerName(true),
         player2Name: importedMetadataRef.current.player2Name ?? playerName(false),
@@ -1836,7 +1865,7 @@ const GamePage: React.FC<GamePageProps> = ({
         ? [...clockSnapshotsRef.current]
         : undefined,
     };
-  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType]);
+  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType, gameId, archiveSnapshot]);
 
   const workspaceKey = recordKey({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') });
   const workspaceRecord = useMemo(() => ({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') }), [workspaceKey]);
@@ -1903,6 +1932,7 @@ const GamePage: React.FC<GamePageProps> = ({
       gameInitializedRef.current = true;
       gameStartedAtRef.current = new Date().toISOString();
       importedMetadataRef.current = {};
+      replaceGameId();
       clockSnapshotsRef.current = Array.from({ length: studyImport.moves.length + 1 }, () => ({ blackTime: 30 * 60 * 1000, whiteTime: 30 * 60 * 1000, isByoyomiBlack: false, isByoyomiWhite: false }));
       lastClockSnapshotPlyRef.current = studyImport.moves.length;
       for (const search of candidateSearchRef.current.values()) if (!search.complete) thinkingHistoryStore.record(search, engineNamesRef.current.get(search.engineId) ?? search.engineId, 'game', 'stopped');
@@ -2173,7 +2203,7 @@ const GamePage: React.FC<GamePageProps> = ({
                     localStorage.setItem('shogi-isometric-view', String(!value));
                     return !value;
                   })}
-                  secondaryAnalysisAvailable={availableEngines.some(engine => engine.enabled)}
+                  secondaryAnalysisAvailable
                   secondaryUsiAvailable={!useTauriEngine || activeEngineIds.length > 0}
                   secondaryEngineViewsAvailable
                   onExitGame={handleExitGame}
@@ -2300,14 +2330,15 @@ const GamePage: React.FC<GamePageProps> = ({
             onToggle={onToggleUsiMonitor}
           />
         )}
-        {(availableEngines.some(engine => engine.enabled) || analysisSelection) && <CandidateMovesHost
+        <CandidateMovesHost
           onLoadStudyGame={prepareStudyImport}
+          archiveOwner={archiveOwner}
           selection={analysisSelection} onSelectionChange={setAnalysisSelection} onReviewChange={setReviewState}
           record={workspaceRecord}
           engines={availableEngines}
           payload={{ searches: candidateSearches.filter(search => activeEngineIds.includes(search.engineId)), engineNames: Object.fromEntries(engineNames), currentSfen: position.sfen, pieceThemeType: pieceLabelType, boardBackground }}
           isVisible={isCandidatesVisible} onToggle={handleToggleCandidates} onDismiss={handleDismissCandidates}
-        />}
+        />
         <EvaluationHost
           points={graphPoints} workspace={graphWorkspace} onSelectPosition={selectGraphPosition} onSourceChange={setEvaluationSource}
           isVisible={isEvaluationVisible}

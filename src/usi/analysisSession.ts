@@ -1,10 +1,11 @@
 import { Position } from 'tsshogi';
 import { searchBudgetCommand, validSearchBudget, type SearchBudget } from './searchBudget';
 import type { EngineConfig } from '../types/engine';
+import { captureProvenance, type SearchProvenance } from '../utils/analysisProvenance';
 import { updateCandidateSearch, type CandidateSearch } from '../utils/candidateAnalysis';
 
 export type AnalysisStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'complete' | 'stopped' | 'error';
-export interface AnalysisState { status: AnalysisStatus; reuseEnabled?: boolean; engineReady?: boolean; engineRetained?: boolean; reused?: boolean; search?: CandidateSearch; engineName?: string; error?: string; diagnostic?: string }
+export interface AnalysisState { status: AnalysisStatus; provenance?: SearchProvenance; reuseEnabled?: boolean; engineReady?: boolean; engineRetained?: boolean; reused?: boolean; search?: CandidateSearch; engineName?: string; error?: string; diagnostic?: string }
 export interface AnalysisRequest { engine: EngineConfig; rootSfen: string; candidates: number; seconds: number; budget?: SearchBudget; searchMoves?: string[] }
 export type AnalysisAction = { type: 'start'; targetKey?: string; engineId: string; rootSfen: string; candidates: number; seconds: number } | { type: 'stop' } | { type: 'clear' } | { type: 'reuse'; enabled: boolean } | { type: 'release' };
 export interface AnalysisTransport {
@@ -91,7 +92,8 @@ export class AnalysisSession {
 
   async start(request: AnalysisRequest) {
     if (this.disposed || this.runtime) return;
-    const { engine, rootSfen, candidates, seconds } = request;
+    const { rootSfen, candidates, seconds } = request;
+    const engine: EngineConfig = JSON.parse(JSON.stringify(request.engine));
     const budget = { ...(request.budget ?? { kind: 'time' as const, value: seconds }) };
     if (!engine.enabled || !Position.newBySFEN(rootSfen) || !Number.isInteger(candidates) || candidates < 1 || candidates > maxCandidates(engine) || !Number.isFinite(seconds) || seconds < 1 || seconds > 60 || !validSearchBudget(budget)) {
       this.update({ status: 'error', error: 'Choose an enabled engine, a valid position, a valid search budget, and a supported candidate count.' });
@@ -104,7 +106,8 @@ export class AnalysisSession {
     }
     const runtime: Runtime = { id: `analysis-${crypto.randomUUID()}`, cancelled: false, searching: false, spawned: false, setup: Promise.resolve() };
     this.runtime = runtime;
-    this.update({ status: 'starting', engineName: engine.display_name || engine.name, search: { engineId: runtime.id, rootSfen, complete: false, lines: [] } });
+    const provenance = captureProvenance(engine, budget, candidates, undefined, searchMoves);
+    this.update({ status: 'starting', provenance, engineName: engine.display_name || engine.name, search: { engineId: runtime.id, rootSfen, complete: false, lines: [] } });
     runtime.setup = (async () => {
       runtime.unlisten = await this.transport.listen(runtime.id, message => {
         if (runtime.cancelled || !runtime.searching || this.runtime !== runtime || !this.state.search) return;
@@ -124,6 +127,7 @@ export class AnalysisSession {
       const saved = await this.transport.options(engine.id);
       const options = analysisOptions(engine, saved, candidates);
       if (runtime.cancelled) return;
+      this.update({ ...this.state, provenance: { ...provenance, options: { ...options } } });
       // Mark ownership before spawn, so partial initialization failures are also cleaned up.
       runtime.spawned = true;
       await this.transport.spawn(runtime.id, engine, options);

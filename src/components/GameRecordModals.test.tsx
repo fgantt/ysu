@@ -6,6 +6,18 @@ import SaveGameModal from './SaveGameModal';
 import LoadGameModal from './LoadGameModal';
 
 describe('Record interchange dialogs', () => {
+  it('keeps JSON export available after a local save fails', () => {
+    const record = ShogiRecord.newByUSI('position startpos moves 7g7f') as ShogiRecord;
+    const close = vi.fn();
+    render(<SaveGameModal isOpen onClose={close} onSave={() => { throw new Error('Storage is full.'); }} gameData={gameDataFromRecord(record)} />);
+    fireEvent.change(screen.getByLabelText('Game Name:'), { target: { value: 'Backup' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Storage is full.');
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Export/Copy' }));
+    expect(screen.getByRole('button', { name: 'Copy to Clipboard' })).toBeEnabled();
+    expect(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>('Export Text:').value).moves).toEqual(['7g7f']);
+  });
   it('explains the CSA branch limit and blocks saving or copying a lossy export', async () => {
     const record = ShogiRecord.newByUSI('position startpos moves 7g7f 3c3d') as ShogiRecord;
     record.goto(1);

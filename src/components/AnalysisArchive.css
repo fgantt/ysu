@@ -1,0 +1,7 @@
+.analysis-archive { margin: 8px 0; padding: 8px; border: 1px solid var(--color-border-medium); border-radius: 5px; color: var(--color-text-primary); }
+.analysis-archive summary { cursor: pointer; font-weight: 600; }
+.analysis-archive label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 4px; font-size: 13px; }
+.analysis-archive textarea { min-height: 64px; width: 100%; box-sizing: border-box; resize: vertical; background: var(--color-bg-panel); color: var(--color-text-primary); }
+.analysis-archive select { width: 100%; max-width: 100%; background: var(--color-bg-panel); color: var(--color-text-primary); }
+.analysis-archive button { margin: 3px; }
+.analysis-archive p, .analysis-archive small { overflow-wrap: anywhere; }

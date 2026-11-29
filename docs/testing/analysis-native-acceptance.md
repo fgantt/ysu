@@ -24,6 +24,10 @@ YaneuraOu NNUE V9.00Git 64APPLEM1 TOURNAMENT did not honor a restricted played-m
 
 OS-level Evaluation resize, USI Return, prolonged engine reuse, full mate-search execution and full equal-budget comparison were not exercised in this native pass. Automated tests cover those coordinators and shared window lifecycle behavior; this pass does not establish Windows/Linux behavior.
 
+### Per-game archive follow-up — November 28, 2026
+
+Automated tests cover per-game isolation, captured options and engine metadata, partial reviews and mate outcomes, JSON portability, local KIF save associations, recovery, storage failures, and archive access without enabled engines. Native manual coverage remains pending for archive notes and candidate previews in popped-out windows, reopening after a full application restart, and backup recovery with the desktop storage backend.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:

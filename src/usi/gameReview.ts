@@ -1,7 +1,8 @@
 import { Position } from 'tsshogi';
 import type { EngineConfig } from '../types/engine';
 import type { CandidateSearch } from '../utils/candidateAnalysis';
-import { AnalysisSession, type AnalysisStatus, type AnalysisTransport } from './analysisSession';
+import { captureProvenance, type SearchProvenance } from '../utils/analysisProvenance';
+import { AnalysisSession, analysisOptions, type AnalysisStatus, type AnalysisTransport } from './analysisSession';
 
 export type ReviewMethod = 'adjacent' | 'forced';
 export interface ReviewRecord { initialSfen: string; moves: string[] }
@@ -10,6 +11,7 @@ export interface ReviewRow {
   before?: number; after?: number; loss?: number; bestLine: string[]; playedLine?: string[];
 }
 export interface ReviewState {
+  runId?: string; provenance?: SearchProvenance; searchProvenance?: SearchProvenance;
   version: 1; status: 'idle' | 'running' | 'stopping' | 'complete' | 'stopped' | 'error';
   method?: ReviewMethod;
   record?: ReviewRecord; engineId?: string; engineName?: string; seconds?: number; settingsKey?: string;
@@ -79,6 +81,7 @@ export class GameReviewRunner {
   restore(value: ReviewState) { if (!this.run) this.update(value); }
   async start(record: ReviewRecord, engine: EngineConfig, seconds: number, method: ReviewMethod = 'adjacent') {
     if (this.run || this.disposed) return;
+    engine = JSON.parse(JSON.stringify(engine));
     const snapshot = { initialSfen: record.initialSfen, moves: [...record.moves] };
     let positions: string[];
     try {
@@ -87,20 +90,20 @@ export class GameReviewRunner {
     } catch (error) { this.update({ ...emptyReview, status: 'error', error: String(error) }); return; }
     const run: Run = { cancelled: false, task: Promise.resolve() };
     this.run = run;
-    this.update({ ...emptyReview, status: 'running', record: snapshot, engineId: engine.id, engineName: engine.display_name || engine.name, seconds, method, total: method === 'forced' ? snapshot.moves.length * 2 : positions.length });
+    this.update({ ...emptyReview, runId: crypto.randomUUID(), status: 'running', record: snapshot, engineId: engine.id, engineName: engine.display_name || engine.name, seconds, method, total: method === 'forced' ? snapshot.moves.length * 2 : positions.length });
     run.task = (async () => {
       const saved = { ...await this.transport.options(engine.id) };
       if (run.cancelled) return;
       // Freeze settings across all positions; UI changes to saved settings cannot affect a running review.
       const transport = { ...this.transport, options: async () => ({ ...saved }) };
-      this.update({ ...this.state, settingsKey: JSON.stringify([engine.id, engine.path, engine.metadata, seconds, method, Object.entries(saved).sort()]) });
+      this.update({ ...this.state, provenance: captureProvenance(engine, { kind: 'time', value: seconds }, 1, analysisOptions(engine, saved, 1)), settingsKey: JSON.stringify([engine.id, engine.path, engine.metadata, seconds, method, Object.entries(saved).sort()]) });
       const searches: CandidateSearch[] = [];
       const jobs = method === 'forced' ? snapshot.moves.flatMap((move, index) => [{ rootSfen: positions[index], searchMoves: undefined }, { rootSfen: positions[index], searchMoves: [move] }]) : positions.map(rootSfen => ({ rootSfen, searchMoves: undefined }));
       for (const { rootSfen, searchMoves } of jobs) {
         if (run.cancelled) break;
         const result = await new Promise<CandidateSearch | undefined>((resolve, reject) => {
           const session = new AnalysisSession(transport, state => {
-            if (state.search && !run.cancelled) this.update({ ...this.state, search: state.search, searchStatus: state.status });
+            if (state.search && !run.cancelled) this.update({ ...this.state, search: state.search, searchStatus: state.status, searchProvenance: state.provenance });
             if (state.status === 'complete') resolve(state.search);
             else if (state.status === 'stopped') resolve(undefined);
             else if (state.status === 'error') reject(new Error(state.error ?? 'Position analysis failed.'));

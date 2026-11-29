@@ -12,6 +12,7 @@ import type { CandidatePayload } from './CandidateMoves';
 import { analysisTarget, recordSelection } from '../utils/analysisWorkspace';
 import { reviewPositions } from '../usi/gameReview';
 import { continuationKey } from './ContinuationBoard';
+import { analysisArchiveStore } from '../utils/analysisArchive';
 
 const analysisAction = vi.hoisted(() => vi.fn());
 const reviewStart = vi.hoisted(() => vi.fn());
@@ -318,6 +319,17 @@ it('toggles each analysis panel twice and keeps menu open requests idempotent', 
 });
 
 const analysisEngine = { id: 'analysis', name: 'Analysis', display_name: 'Analysis', enabled: true, is_builtin: false, path: '/engine', created_at: '', is_favorite: false };
+it('keeps native archive edits scoped to the current game and rejects stale note text', async () => {
+  const archiveOwner = { gameId: crypto.randomUUID(), record };
+  render(<CandidateMovesHost payload={payload} record={record} archiveOwner={archiveOwner} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'archive-notes', gameId: 'other-game', notes: 'Foreign', expected: '' } }));
+  expect(analysisArchiveStore.getSnapshot(archiveOwner).archive.notes).toBe('');
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'archive-notes', gameId: archiveOwner.gameId, notes: 'Saved note', expected: '' } }));
+  expect(analysisArchiveStore.getSnapshot(archiveOwner).archive.notes).toBe('Saved note');
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'archive-notes', gameId: archiveOwner.gameId, notes: 'Stale overwrite', expected: '' } }));
+  expect(analysisArchiveStore.getSnapshot(archiveOwner).archive.notes).toBe('Saved note');
+});
 it('analyzes the selected study position and returns explicitly to the live game', async () => {
   const study = saveVariation(emptyStudy(), InitialPositionSFEN.STANDARD, ['2g2f', '8c8d'], 'Study');
   localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(study));

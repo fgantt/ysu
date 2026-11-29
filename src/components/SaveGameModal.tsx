@@ -14,6 +14,7 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
   const [format, setFormat] = useState<GameFormat>('json');
   const [exportText, setExportText] = useState('');
   const [exportError, setExportError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [activeTab, setActiveTab] = useState<'save' | 'export'>('save');
 
   useEffect(() => {
@@ -33,7 +34,8 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
 
   const handleSave = () => {
     if (name && !exportError) {
-      onSave(name, format);
+      try { setSaveError(''); onSave(name, format); }
+      catch (error) { setSaveError(error instanceof Error ? error.message : 'The game could not be saved. Export JSON to keep a backup.'); }
     }
   };
 
@@ -89,7 +91,9 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
         </div>
 
         <div className="save-game-modal-content">
+          {gameData?.analysis && <p>JSON includes saved analysis, engine settings, and notes. Other exported formats contain the game record; analysis remains attached to local saves.</p>}
           {exportError && <p role="alert">{exportError}</p>}
+          {saveError && <p role="alert">{saveError} Export JSON to keep a backup.</p>}
           {activeTab === 'save' && (
             <>
               <div className="filename-input">

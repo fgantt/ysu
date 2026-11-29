@@ -85,9 +85,15 @@ Review the current game or a selected saved study branch. Review compares a best
 
 Review may use two searches per move. Engines must honor restricted-move searches; a failed restriction is reported rather than assigned a misleading estimate. Missing, bounded, and mate scores may have no numeric loss.
 
+### Saved analysis
+
+Expand **Saved analysis for this game** in Candidate Moves or Continuation Board, or choose **Game archive** in Engine Thinking. Finished and partial searches, candidate lines, completed review rows, and notes are stored under the game's identity. Dedicated analysis, review, comparison, and mate searches capture engine configuration, reported name/version, effective options, and requested limits when available. Reopen saved results and preview their captured positions even with no engines enabled; this does not start a search. Clearing session search history leaves the game archive intact.
+
+The archive retains the latest 100 searches and 10 reviews within 2 MB. **Download analysis backup** exports the archive; import merges matching-game results while retaining newer entries. **Save Game → JSON** includes the game and archive together for transfer. Named local saves retain their archive association with any supported record format; exported KIF, CSA, and SFEN files carry only the record or position. Storage failures are displayed, and readable results remain downloadable. If saved data is damaged, a previous valid backup can be restored explicitly while retaining the damaged copy.
+
 ### Engine Thinking, Evaluation, and USI Monitor
 
-- **Engine Thinking:** inspect live depth, selective depth, nodes, nodes/second, elapsed time, hash usage, and current move when reported. Revisit up to 100 finished, stopped, failed, or replaced searches from the current application session, and preview historical candidates. This history resets on relaunch.
+- **Engine Thinking:** inspect live depth, selective depth, nodes, nodes/second, elapsed time, hash usage, and current move when reported. Revisit up to 100 finished, stopped, failed, or replaced searches from the current application session, and preview historical candidates. This session history resets on relaunch; the separate **Game archive** persists with its game.
 - **Evaluation:** choose completed game-search scores or Game Review scores, including reviews of human games and saved branches. Click or keyboard-select a point to inspect its captured position. Forced review plots best-move scores before each move; missing scores stay unplotted. Earlier records and branches are labeled. Positive normalized scores favor Sente and negative scores favor Gote. The graph does not start an independent search; its tooltip retains the actual value even when the plotted range is capped.
 - **USI Monitor:** inspect commands, responses, search reports, and engine errors, with engine/side labels. Advanced users can send commands to a selected live engine. Manual `stop`, `position`, `go`, or `quit` commands can interrupt play.
 
@@ -99,7 +105,7 @@ Scores are engine estimates, not win probabilities. The analysis tools normalize
 
 Supported formats serve different purposes:
 
-- **JSON:** application game data, including imported game branches, comments, appearance, and per-move clock snapshots when available.
+- **JSON:** application game data, including imported game branches, comments, appearance, per-move clock snapshots, and the game's analysis archive when available.
 - **KIF:** Japanese game records, including custom starting boards and hands, variations, comments, and move times to whole-second precision.
 - **CSA:** a single game line with its starting position, hands, comments, and whole-second move times. Games with variations must use KIF or JSON; the save dialog explains this before exporting.
 - **SFEN:** a single position, including side to move and pieces in hand; it does not preserve the played move history.

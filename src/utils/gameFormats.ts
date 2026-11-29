@@ -1,6 +1,7 @@
 import { Color, Move, Position, Record as ShogiRecord, RecordMetadataKey, SpecialMoveType,
   exportCSA, exportKIF, getBlackPlayerName, getWhitePlayerName, importCSA, importKIF,
   type ImmutableRecord } from 'tsshogi';
+import { parseAnalysisArchive, validGameId, type AnalysisArchive } from './analysisArchive';
 
 /**
  * Game Format Utilities for Shogi
@@ -41,6 +42,7 @@ export interface GameData {
   // Standard KIF retains the full tree, terminal events, comments and elapsed times.
   // position/moves remain available for older saves and replay consumers.
   recordKif?: string;
+  analysis?: AnalysisArchive;
   appearance?: {
     boardBackground: string;
     pieceThemeType: string;
@@ -458,14 +460,20 @@ export function parseJSON(jsonText: string): ParsedGame {
       throw new Error('Invalid game data.');
     }
     createGameRecord({ ...data, metadata: data.metadata ?? {} });
+    if (data.metadata?.gameId !== undefined && !validGameId(data.metadata.gameId)) throw new Error('Invalid game identifier.');
+    const analysis = data.analysis === undefined ? undefined : parseAnalysisArchive(JSON.stringify(data.analysis));
+    if (analysis && (analysis.rootSfen !== Position.newBySFEN(data.position)?.sfen || (data.metadata?.gameId !== undefined && analysis.gameId !== data.metadata.gameId))) {
+      throw new Error('The analysis archive belongs to a different game.');
+    }
     
     return {
       success: true,
       data: {
         position: data.position || '',
         moves: data.moves || [],
-        metadata: data.metadata || {},
+        metadata: { ...data.metadata, ...(analysis ? { gameId: analysis.gameId } : {}) },
         recordKif: data.recordKif,
+        analysis,
         appearance: data.appearance,
         clockSnapshots: data.clockSnapshots,
       }

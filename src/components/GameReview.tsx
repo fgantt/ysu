@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { EngineConfig } from '../types/engine';
 import { recordKey, reviewSnapshotKey, type ReviewRecord, type ReviewRow, type ReviewState } from '../usi/gameReview';
 import './GameReview.css';
+import { AnalysisProvenance } from './AnalysisArchive';
 export type ReviewEngineChoice = Pick<EngineConfig, 'id' | 'name' | 'display_name' | 'enabled' | 'is_favorite'>;
 export interface ReviewSelection { ply: number | null; best: boolean }
 interface Props { state: ReviewState; record: ReviewRecord; branch?: ReviewRecord; selection?: ReviewSelection; engines: ReviewEngineChoice[]; onStart: (engineId: string, seconds: number, scope?: 'game' | 'branch') => void; onStop: () => void; onPreview: (row: ReviewRow, best: boolean) => void }
@@ -41,6 +42,7 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
     {state.record && <p>{state.method === 'forced' ? 'Direct comparison: best move versus restricted played-move search.' : 'Earlier review method: adjacent-position evaluation estimates.'}</p>}
     {changed && <p>This review describes an earlier snapshot. Run it again to include the current game.</p>}
     {state.error && <p role="alert">{state.error}</p>}
+    {state.provenance && <AnalysisProvenance value={state.provenance} />}
     <label><input type="checkbox" checked={onlyFlagged} onChange={event => setOnlyFlagged(event.target.checked)} /> Show moves with estimated loss of 150 cp or more</label>
     {selected && <div className="review-navigation" aria-label="Reviewed move navigation" onKeyDown={event => {
       if (event.target instanceof HTMLSelectElement || event.altKey || event.ctrlKey || event.metaKey) return;

@@ -3,10 +3,11 @@ import type { EngineConfig } from '../types/engine';
 import { analysisOptions, type AnalysisTransport } from './analysisSession';
 import { parseThinkingMetrics, type ThinkingMetrics } from '../utils/candidateAnalysis';
 import { parseMateReply, validateMateLine } from './mateResult';
+import { captureProvenance, type SearchProvenance } from '../utils/analysisProvenance';
 
 export type MateSearchStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' | 'found' | 'nomate' | 'timeout' | 'unsupported' | 'error';
 export type MateCapability = 'unverified' | 'responded' | 'unsupported';
-export interface MateSearchState { status: MateSearchStatus; rootSfen?: string; seconds?: number; engineId?: string; engineName?: string; capability?: MateCapability; moves?: string[]; metrics?: ThinkingMetrics; response?: string; options?: Record<string, string>; error?: string; diagnostic?: string }
+export interface MateSearchState { status: MateSearchStatus; searchId?: string; provenance?: SearchProvenance; rootSfen?: string; seconds?: number; engineId?: string; engineName?: string; capability?: MateCapability; moves?: string[]; metrics?: ThinkingMetrics; response?: string; options?: Record<string, string>; error?: string; diagnostic?: string }
 export interface MateSearchRequest { engine: EngineConfig; rootSfen: string; seconds: number }
 export type MateSearchAction = { type: 'mate-start'; engineId: string; seconds: number; rootSfen?: string } | { type: 'mate-stop' };
 
@@ -58,14 +59,15 @@ export class MateSearchSession {
 
   async start(request: MateSearchRequest) {
     if (this.disposed || this.runtime) return;
-    const { engine, rootSfen, seconds } = request;
+    const { rootSfen, seconds } = request;
+    const engine: EngineConfig = JSON.parse(JSON.stringify(request.engine));
     if (!engine.enabled || !Position.newBySFEN(rootSfen) || !Number.isFinite(seconds) || seconds < 1 || seconds > 60) {
       this.update({ status: 'error', error: 'Choose an enabled engine, a valid position and 1–60 seconds.' });
       return;
     }
     const runtime: Runtime = { id: `mate-${crypto.randomUUID()}`, cancelled: false, searching: false, spawned: false, setup: Promise.resolve() };
     this.runtime = runtime;
-    this.update({ status: 'starting', rootSfen, seconds, engineId: engine.id, engineName: engine.display_name || engine.name, capability: 'unverified' });
+    this.update({ status: 'starting', searchId: runtime.id, provenance: { ...captureProvenance(engine, { kind: 'time', value: seconds }, 1), mode: 'mate' }, rootSfen, seconds, engineId: engine.id, engineName: engine.display_name || engine.name, capability: 'unverified' });
     runtime.setup = (async () => {
       runtime.unlisten = await this.transport.listen(runtime.id, message => {
         if (runtime.cancelled || !runtime.searching || this.runtime !== runtime) return;
@@ -94,7 +96,7 @@ export class MateSearchSession {
       const saved = await this.transport.options(engine.id);
       const options = analysisOptions(engine, saved, 1);
       if (runtime.cancelled) return;
-      this.update({ ...this.state, options });
+      this.update({ ...this.state, options, provenance: this.state.provenance ? { ...this.state.provenance, options: { ...options } } : undefined });
       // Mark ownership before spawn, so partial initialization failures are also cleaned up.
       runtime.spawned = true;
       await this.transport.spawn(runtime.id, engine, options);

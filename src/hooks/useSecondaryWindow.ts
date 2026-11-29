@@ -97,7 +97,7 @@ export function useSecondaryWindowHost<T>(config: SecondaryWindowConfig, payload
           callbacks.current.onReturn?.();
         } else callbacks.current.onDismiss();
       }
-    }).then(fn => { if (disposed) fn(); else unlisten = fn; });
+    }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => {});
     void WebviewWindow.getByLabel(config.label).then(win => { if (win && !disposed) setPoppedOut(true); });
     return () => { disposed = true; unlisten?.(); };
   }, [config.closeEvent, config.label, config.panelId]);

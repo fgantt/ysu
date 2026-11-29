@@ -1,3 +1,4 @@
+import type { ArchiveOwner } from '../utils/analysisProvenance';
 import { ReusableAnalysisSession } from '../usi/reusableAnalysisSession';
 import { thinkingHistoryStore, thinkingStatus } from '../utils/thinkingHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,21 +33,22 @@ export const analysisTransport: AnalysisTransport = {
 };
 
 const REUSE_KEY = 'shogi-reuse-analysis-engine';
-export function useAnalysisSession(engines: EngineConfig[]) {
+export function useAnalysisSession(engines: EngineConfig[], owner?: ArchiveOwner) {
+  const runOwner = useRef<ArchiveOwner | undefined>(undefined);
   const [state, setState] = useState<AnalysisState>(() => ({ status: 'idle', reuseEnabled: localStorage.getItem(REUSE_KEY) === 'true' }));
   const latest = useRef(state);
   const session = useRef<ReusableAnalysisSession | null>(null);
   useEffect(() => {
     const current = new ReusableAnalysisSession(analysisTransport, value => {
       latest.current = value;
-      if (value.search) thinkingHistoryStore.record(value.search, value.engineName ?? 'Analysis engine', 'analysis', thinkingStatus(value.status, value.search));
+      if (value.search) thinkingHistoryStore.record(value.search, value.engineName ?? 'Analysis engine', 'analysis', thinkingStatus(value.status, value.search), runOwner.current ? { ...runOwner.current, provenance: value.provenance } : undefined);
       setState(value);
     }, latest.current.reuseEnabled);
     session.current = current;
     return () => {
       session.current = null;
       const value = latest.current;
-      if (value.search && !value.search.complete) thinkingHistoryStore.record(value.search, value.engineName ?? 'Analysis engine', 'analysis', 'stopped');
+      if (value.search && !value.search.complete) thinkingHistoryStore.record(value.search, value.engineName ?? 'Analysis engine', 'analysis', 'stopped', runOwner.current ? { ...runOwner.current, provenance: value.provenance } : undefined);
       void current.dispose();
     };
   }, []);
@@ -61,8 +63,11 @@ export function useAnalysisSession(engines: EngineConfig[]) {
     }
     else if (action.type === 'start') {
       const engine = engines.find(item => item.id === action.engineId && item.enabled);
-      if (engine) void session.current.start({ engine, rootSfen: action.rootSfen, candidates: action.candidates, seconds: action.seconds });
+      if (engine && !['starting', 'running', 'stopping'].includes(latest.current.status)) {
+        runOwner.current = owner ? JSON.parse(JSON.stringify(owner)) : undefined;
+        void session.current.start({ engine, rootSfen: action.rootSfen, candidates: action.candidates, seconds: action.seconds });
+      }
     }
-  }, [engines]);
+  }, [engines, owner]);
   return { state, onAction };
 }

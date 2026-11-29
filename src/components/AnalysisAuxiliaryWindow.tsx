@@ -1,3 +1,4 @@
+import { AnalysisArchivePanel } from './AnalysisArchive';
 import { emitTo } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDynamicTheme } from '../hooks/useDynamicTheme';
@@ -28,7 +29,7 @@ export function AnalysisAuxiliaryWindow({ kind }: { kind: 'thinking' | 'continua
     /> : <p>Waiting for mate search state.</p> : kind === 'comparison' ? payload.comparison ? <EngineComparison state={payload.comparison.state} engines={payload.comparison.engines} targetLabel={payload.analysisTarget?.label} currentSfen={payload.analysisTarget?.sfen ?? payload.currentSfen}
       onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)}
       onPreview={value => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-change', value }).then(() => emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-detach' })).catch(console.error)}
-    /> : <p>Waiting for comparison state.</p> : kind === 'thinking' ? <EngineThinking payload={payload} onHistoryAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} /> : kind === 'review' ? payload.review ? <GameReview
+    /> : <p>Waiting for comparison state.</p> : kind === 'thinking' ? <EngineThinking payload={payload} onArchiveAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} onHistoryAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} /> : kind === 'review' ? payload.review ? <GameReview
       state={payload.review.state} selection={payload.reviewSelection} record={payload.review.record} branch={payload.review.branch} engines={payload.review.engines}
       onStart={(engineId, seconds, scope) => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'review-start', engineId, seconds, scope }).catch(console.error)}
       onStop={() => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'review-stop' }).catch(console.error)}
@@ -36,6 +37,7 @@ export function AnalysisAuxiliaryWindow({ kind }: { kind: 'thinking' | 'continua
     /> : <p>Waiting for the game snapshot.</p> : <>
       <button onClick={() => { void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-embed' }).then(close).catch(console.error); }}>Reattach to Candidate Moves</button>
       {payload.continuation && <ContinuationBoard onAddMove={move => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'variation-board-add', ...move }).catch(console.error)} value={payload.continuation} pieceThemeType={payload.pieceThemeType} boardBackground={payload.boardBackground} onStep={step => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-step', step, key: continuationKey(payload.continuation!) }).catch(console.error)} />}
+      {payload.analysisArchive && <AnalysisArchivePanel snapshot={payload.analysisArchive} error={payload.archiveError} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />}
       <VariationTree canLoadGame={payload.canLoadStudyGame} study={payload.variationStudy ?? emptyStudy()} continuation={payload.continuation} error={payload.variationError} canUndo={payload.variationCanUndo} onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} />
     </>}
   </AnalysisPanel></main>;
