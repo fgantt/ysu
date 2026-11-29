@@ -500,3 +500,15 @@ it('opens explorer results across chapters through main-owned native actions and
   expect(record.moves).toEqual(['7g7f']);
   expect(payload.currentSfen).toBe(InitialPositionSFEN.STANDARD);
 });
+
+it('forwards native advanced limits and move restrictions only for the current analysis target', async () => {
+  const selection = recordSelection(record, 0);
+  const view = render(<CandidateMovesHost payload={payload} record={record} selection={selection} onSelectionChange={vi.fn()} engines={[analysisEngine]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  const action = { type: 'start', rootSfen: selection.rootSfen, engineId: analysisEngine.id, candidates: 1, seconds: 60, budget: { kind: 'infinite', maxSeconds: 300 }, searchMoves: ['7g7f'] };
+  act(() => handlers.get('candidate-monitor:action')?.({ payload: { ...action, targetKey: 'stale' } }));
+  expect(analysisAction).not.toHaveBeenCalled();
+  act(() => handlers.get('candidate-monitor:action')?.({ payload: { ...action, targetKey: analysisTarget(selection, payload.currentSfen).key } }));
+  expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining(action));
+  expect(view.getByRole('button', { name: 'Analyze position' })).toBeTruthy();
+});

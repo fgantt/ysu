@@ -22,6 +22,23 @@ Choose an enabled analysis engine, supported candidate count, and search time, t
 
 Evaluation can use playing-engine searches or Game Review. Forced review points show the best-move score before each move; restricted played-move scores are not presented as after-position evaluations. Positive normalized scores favor Sente. Missing scores remain unplotted. Click a point or press Enter/Space on it; graph selection leaves the main game unchanged.
 
+## Control a dedicated search
+
+In Candidate Moves, choose **Search limit** before **Analyze position**:
+
+- **Time:** the listed 1, 5, 10, 30, or 60 second budgets. An extra five-second completion allowance detects unresponsive engines.
+- **Depth:** 1–100 plies. The request uses `go depth`; a 60-second watchdog stops a stalled/unsupported run as an error while retaining its partial reports.
+- **Nodes:** 1–1,000,000,000 nodes. The request uses `go nodes`, with the same 60-second watchdog. Requested depth/node limits depend on engine support and do not guarantee equal strength or work across engines.
+- **Continuous:** sends `go infinite`, with a **Continuous safety stop** of 1, 5, 15, or 30 minutes (default 5). The run ends on Stop analysis, an engine completion reply, or the selected safety stop. Automatic stopping is labeled as a safety stop, preserves partial results, and retires the owned process. There is no automatic restart.
+
+Continuous and bounded runs search the captured Analysis target. Clicking a different history/graph/study position does not send it to an already-running engine. Stop and start another request to analyze the new target. Hiding, floating, or popping out a panel leaves the main-owned run active. Leaving the game disposes the dedicated session. Keep analysis engine ready can reuse compatible completed runs; Stop, safety stops, errors, and page exit close the process. Changing budget or root restrictions can reuse a ready engine when its actual options remain compatible.
+
+Enable **Restrict analysis to selected moves** to choose legal first moves at that target. **Find legal root move** filters both Japanese notation and USI (`7g7f`, `P*5e`, promotion `+`). The list includes legal drops, optional promotion variants, and required promotion. At least one selected move is required; up to 256 are accepted. The list shows the first 80 filtered moves at a time, so narrow the filter to find others. Clear selected moves empties the selection. A target-board change clears it automatically, preventing an old position's selection from being sent to a new root.
+
+The candidate count is limited by the engine's advertised MultiPV support and the number of selected root moves. Only the first move is restricted; later moves in the continuation remain normal searches. An outside-root PV or bestmove is reported as failure to honor the restriction, and invalid reports are not substituted for a valid selected-move result. Engine support varies; stop and choose another configuration if necessary. These controls affect dedicated analysis, independently of playing engines and saved global options.
+
+**Captured request** shows the budget, candidate count, and root restrictions used by the run, even if form settings change afterward. Completed, stopped, safety-stopped, and failed runs retain their available reports with the game archive, including continuous limits and selected moves. Restoring a result remains data-only. Game JSON and archive JSON preserve this metadata; older bounded-search backups remain supported. Engine Comparison still offers finite equal-budget searches, and Game Review retains its paired time-based method.
+
 ## Review and explore games or branches
 
 In **Game Review**, choose Current game or Selected saved branch, an engine, and time per search. Review compares best-move and restricted played-move searches from the same root using equal time and frozen settings. It may use two searches per move. Stop preserves completed rows; restricted-search incompatibility is reported. Missing, bounded, and mate scores do not receive invented numeric losses.
@@ -94,4 +111,4 @@ Mate Search uses dedicated `go mate` support. No-mate, timeout, unsupported, fai
 
 Engine Comparison accepts equal time/depth/node budgets for two configurations. Equal budgets do not imply equal strength or equal work. Requested limits and reported metrics are retained with the results. USI Monitor shows raw protocol traffic; manual stop/position/go/quit commands can interrupt a live engine.
 
-Recognition practice (Name Identification, Movement Pattern Recognition, Promotion Matching) remains available alongside personal mistake retries. Richer search controls, batch jobs, specialist networking/collaboration, and the engine matchup settings check remain planned features. See [the delivery roadmap](../analysis-panels-roadmap.md).
+Recognition practice (Name Identification, Movement Pattern Recognition, Promotion Matching) remains available alongside personal mistake retries. Batch jobs, specialist networking/collaboration, and the engine matchup settings check remain planned features. See [the delivery roadmap](../analysis-panels-roadmap.md).

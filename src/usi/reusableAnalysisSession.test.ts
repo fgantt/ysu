@@ -232,3 +232,21 @@ it('retains ownership after a cleanup failure so explicit close can retry', asyn
   expect(f.states.at(-1)?.engineRetained).toBe(false);
   await f.session.dispose();
 });
+
+it('retires a continuous engine at its safety stop even if stop produces a synchronous bestmove', async () => {
+  vi.useFakeTimers(); const f = fixture();
+  const originalSend = f.transport.send;
+  f.transport.send = vi.fn(async (id, command) => { await originalSend(id, command); if (command === 'stop') f.callbacks.get(id)?.message('bestmove 7g7f'); });
+  await f.session.start({ ...request, budget: { kind: 'infinite', maxSeconds: 60 } });
+  await vi.advanceTimersByTimeAsync(60000); await settle();
+  expect(f.states.at(-1)).toMatchObject({ status: 'stopped', stopReason: 'safety', engineRetained: false });
+  expect(f.transport.terminate).toHaveBeenCalledOnce(); expect(f.callbacks.size).toBe(0);
+  await f.session.dispose();
+});
+it('reuses a compatible engine across finite and continuous requests and retires it on user stop', async () => {
+  const f = fixture(); await f.session.start(request); await f.finish();
+  await f.session.start({ ...request, budget: { kind: 'infinite', maxSeconds: 300 }, searchMoves: ['7g7f'] });
+  expect(f.transport.spawn).toHaveBeenCalledOnce();
+  expect(f.transport.send).toHaveBeenLastCalledWith(expect.any(String), 'go infinite searchmoves 7g7f');
+  await f.session.stop(); expect(f.transport.terminate).toHaveBeenCalledOnce(); expect(f.callbacks.size).toBe(0);
+});

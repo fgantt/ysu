@@ -1,10 +1,11 @@
 import { Position } from 'tsshogi';
 import type { ThinkingHistoryEntry } from './thinkingHistory';
 import type { ArchiveOwner, SearchProvenance } from './analysisProvenance';
-import { validSearchBudget } from '../usi/searchBudget';
+import { validAnalysisBudget } from '../usi/analysisLimits';
 import type { ReviewState } from '../usi/gameReview';
 import { legalLine, parseSavedReview, validReviewRecord } from './reviewPersistence';
 import { validateMateLine } from '../usi/mateResult';
+import { validRootMoves } from './rootMoves';
 
 export const ARCHIVE_PREFIX = 'shogi-analysis-archive:';
 export const ARCHIVE_SEARCH_LIMIT = 100;
@@ -30,7 +31,7 @@ function validProvenance(value: SearchProvenance | undefined): boolean {
   if (value.mode !== undefined && !['analysis', 'mate'].includes(value.mode)) return false;
   return !!value.engine && [value.engine.configId, value.engine.name, value.engine.path].every(item => text(item)) &&
     [value.engine.reportedName, value.engine.author].every(item => item === undefined || text(item)) && time(value.requestedAt) &&
-    !!value.budget && validSearchBudget(value.budget) && Number.isInteger(value.candidates) && value.candidates >= 1 && value.candidates <= 5 &&
+    !!value.budget && validAnalysisBudget(value.budget) && Number.isInteger(value.candidates) && value.candidates >= 1 && value.candidates <= 5 &&
     (value.options === undefined || validOptions(value.options)) &&
     (value.searchMoves === undefined || (Array.isArray(value.searchMoves) && value.searchMoves.length <= 256 && value.searchMoves.every(move => text(move, 8))));
 }
@@ -44,6 +45,8 @@ function validSearch(entry: ArchivedSearch, archive: Pick<AnalysisArchive, 'game
     !validProvenance(entry.context.provenance) || !search || !text(search.engineId) || !text(search.rootSfen) || !Position.newBySFEN(search.rootSfen) ||
     typeof search.complete !== 'boolean' || !Array.isArray(search.lines) || search.lines.length > 5) return false;
   const ranks = new Set<number>();
+  const restrictions = entry.context.provenance?.searchMoves;
+  if (restrictions && (!validRootMoves(Position.newBySFEN(search.rootSfen)!, restrictions) || entry.context.provenance!.candidates > restrictions.length)) return false;
   for (const line of search.lines) {
     if (!line || !Number.isInteger(line.rank) || line.rank < 1 || line.rank > 5 || ranks.has(line.rank) || !legalLine(search.rootSfen, line.moves) ||
       [line.score, line.depth, line.nodes, line.nps, line.time].some(value => value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) ||

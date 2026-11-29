@@ -57,9 +57,13 @@ Analysis previews use captured positions and leave the main game unchanged. Clic
 
 ### Candidate Moves
 
-See the playing engines' reported continuations, or select a dedicated analysis engine, candidate count, and search time to analyze the current position independently. Multiple candidates require the engine's **MultiPV** support. Up to five reported lines show scores, continuations, and available search statistics.
+See the playing engines' reported continuations, or select a dedicated analysis engine, candidate count, and time/depth/node/continuous search limit to analyze the current position independently. Multiple candidates require the engine's **MultiPV** support. Up to five reported lines show scores, continuations, and available search statistics.
 
 Select a candidate to pin its preview and analysis target while the engine's reports change. Dedicated analysis searches the selected preview position directly, including saved study positions, without replacing the game. Optional engine reuse keeps a matching analysis engine ready between searches; it can be closed explicitly and closes after two minutes idle. Earlier-position notices identify results that belong to a previous captured board.
+
+Choose **Search limit → Time, Depth, Nodes, or Continuous**. Time uses 1–60 seconds, depth 1–100, and nodes 1–1,000,000,000. Depth/node runs have a 60-second safety limit with partial results retained on timeout. Continuous sends `go infinite` and ends on **Stop analysis**, an engine completion reply, or the selected 1/5/15/30-minute safety stop (default 5). A safety stop retains partial results and closes the dedicated process. Navigating keeps the current run on its captured root; hiding/popping out a view does not stop it, while leaving the game releases it.
+
+**Restrict analysis to selected moves** offers legal root moves, including drops and promotion choices. Filter by USI or Japanese notation, choose one or more moves, then analyze. The candidate count is capped by engine support and the number of selected moves. Root selection resets when the target board changes. Only the first move is restricted; incompatible PV/bestmove replies are reported as errors. Captured limits and root restrictions persist with the game's analysis archive and JSON backup.
 
 ### Continuation Board and Variation Tree
 

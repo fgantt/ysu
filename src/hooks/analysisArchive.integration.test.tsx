@@ -86,3 +86,22 @@ describe('Analysis archive lifecycle', () => {
     view.unmount();
   });
 });
+
+it('passes continuous limits and selected moves to the engine and archives a stopped run with its captured settings', async () => {
+  const owner = { gameId: crypto.randomUUID(), record };
+  const view = renderHook(() => useAnalysisSession([engine], owner));
+  act(() => view.result.current.onAction({ type: 'start', engineId: engine.id, rootSfen: record.initialSfen, candidates: 1, seconds: 60, budget: { kind: 'infinite', maxSeconds: 300 }, searchMoves: ['7g7f'] }));
+  await waitFor(() => expect(view.result.current.state.status).toBe('running'));
+  expect(vi.mocked(invoke).mock.calls.some(([name, args]) => name === 'send_usi_command' && (args as { command?: string }).command === 'go infinite searchmoves 7g7f')).toBe(true);
+  const spawned = vi.mocked(invoke).mock.calls.find(([name]) => name === 'spawn_engine')![1] as { engineId: string };
+  act(() => callbacks.get(`usi-message::${spawned.engineId}`)!({ payload: 'info depth 8 score cp 30 pv 7g7f 3c3d', event: '', id: 0 }));
+  act(() => view.result.current.onAction({ type: 'stop' }));
+  await waitFor(() => expect(view.result.current.state.status).toBe('stopped'));
+  const saved = analysisArchiveStore.getSnapshot(owner).archive.searches[0];
+  expect(saved.status).toBe('stopped');
+  expect(saved.context?.provenance).toMatchObject({ budget: { kind: 'infinite', maxSeconds: 300 }, searchMoves: ['7g7f'], candidates: 1 });
+  expect(saved.search.lines[0].moves).toEqual(['7g7f', '3c3d']);
+  const { parseAnalysisArchive } = await import('../utils/analysisArchive');
+  expect(parseAnalysisArchive(JSON.stringify(analysisArchiveStore.getSnapshot(owner).archive)).searches[0].context?.provenance?.budget).toEqual({ kind: 'infinite', maxSeconds: 300 });
+  view.unmount();
+});

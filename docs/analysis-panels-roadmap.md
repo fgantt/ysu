@@ -16,6 +16,8 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 7. **Opening and position exploration.** Study chapters can be repertoires for Sente, Gote, or both sides, with preferred/alternative move roles. The local explorer indexes saved positions across studies/chapters, matching board, turn and hands while ignoring move counters. It supports transpositions, pasted SFEN, metadata text/study/repertoire/bookmark filters, grouped saved continuations with source paths, and original-path selection for independent analysis. Metadata is retained in JSON; there is no external opening database, win-rate dataset, or engine book-format import.
 
+8. **Richer search controls.** Dedicated Candidate Moves analysis now exposes time/depth/node budgets, controlled continuous (`go infinite`) runs, and selected legal root moves (including drops/promotions). Continuous runs use Stop or a 1–30 minute safety stop; depth/node runs retain their 60-second watchdog. Root restrictions cap MultiPV and incompatible replies fail explicitly. Native actions retain target guards; archived request settings preserve budgets and restrictions. Stop, safety, failure, and unmount retire owned engines even when reuse is enabled.
+
 ## Existing tools retained and connected
 
 - Candidate Moves: up to five advertised MultiPV lines, score bounds/mate labels, captured roots, pinned previews, optional reusable engine process, conservative temporary options, and explicit release/idle cleanup.
@@ -30,7 +32,6 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 ## Remaining priorities
 
 
-8. **Richer search controls:** expose existing depth/node infrastructure more broadly; controlled unlimited and selected-move analysis.
 9. **Library and batch jobs:** search/filter imported games, queue reviews and tsume, skip finished work and resume interrupted jobs.
 10. **Specialist expansion:** choose according to audience—shared coaching studies, paired matches/leagues, or CSA networking. Record-format support does not imply CSA networking.
 11. **Engine matchup settings check:** before an engine-vs-engine game, compare effective settings, highlight resource/evaluation/book mismatches, offer deliberate adjustments or play-as-is, and retain both engines' settings with the game. Treat this as groundwork for trustworthy paired matches and leagues; it can be delivered independently of that larger feature. See the proposed scope below.

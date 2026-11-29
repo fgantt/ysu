@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ArchiveSnapshot } from '../utils/analysisArchive';
 import { ARCHIVE_REVIEW_LIMIT, ARCHIVE_SEARCH_LIMIT } from '../utils/analysisArchive';
 import type { SearchProvenance } from '../utils/analysisProvenance';
-import { searchBudgetLabel } from '../usi/searchBudget';
+import { analysisBudgetLabel } from '../usi/analysisLimits';
 import './AnalysisArchive.css';
 
 export type ArchiveAction = { gameId: string } & (
@@ -22,7 +22,7 @@ export function AnalysisProvenance({ value }: { value?: SearchProvenance }) {
       <dt>Author</dt><dd>{value.engine.author ?? 'Unavailable'}</dd>
       <dt>Executable</dt><dd>{value.engine.path}</dd>
       <dt>Requested</dt><dd>{new Date(value.requestedAt).toLocaleString()}</dd>
-      <dt>Budget</dt><dd>{searchBudgetLabel(value.budget)} · {value.candidates} candidate(s)</dd>
+      <dt>Budget</dt><dd>{analysisBudgetLabel(value.budget)} · {value.candidates} candidate(s)</dd>
       {value.mode === 'mate' && <><dt>Protocol</dt><dd>Dedicated USI mate search</dd></>}
       {value.searchMoves && <><dt>Restricted root moves</dt><dd>{value.searchMoves.join(' ')}</dd></>}
     </dl>

@@ -65,7 +65,7 @@ export function useAnalysisSession(engines: EngineConfig[], owner?: ArchiveOwner
       const engine = engines.find(item => item.id === action.engineId && item.enabled);
       if (engine && !['starting', 'running', 'stopping'].includes(latest.current.status)) {
         runOwner.current = owner ? JSON.parse(JSON.stringify(owner)) : undefined;
-        void session.current.start({ engine, rootSfen: action.rootSfen, candidates: action.candidates, seconds: action.seconds });
+        void session.current.start({ engine, rootSfen: action.rootSfen, candidates: action.candidates, seconds: action.seconds, budget: action.budget, searchMoves: action.searchMoves });
       }
     }
   }, [engines, owner]);

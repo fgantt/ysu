@@ -5,7 +5,7 @@ import type { MateEngine } from './MateSearch';
 import type { ComparisonState } from '../usi/engineComparison';
 import type { ComparisonEngine } from './EngineComparison';
 import type { VariationStudy } from '../utils/variationTree';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ContinuationBoard, continuationKey, type ContinuationState } from './ContinuationBoard';
 import { candidateScore, type CandidateSearch } from '../utils/candidateAnalysis';
 import './CandidateMoves.css';
@@ -17,6 +17,8 @@ import { AnalysisArchivePanel, type ArchiveAction } from './AnalysisArchive';
 import type { ArchiveSnapshot } from '../utils/analysisArchive';
 import { PositionEditorLauncher } from './PositionEditor';
 import type { PositionEditorAction } from '../utils/positionEditor';
+import { analysisBudgetLabel, validAnalysisBudget, type AnalysisBudget } from '../usi/analysisLimits';
+import { legalRootMoves } from '../utils/rootMoves';
 
 export interface CandidatePayload {
   explorerError?: string;
@@ -54,11 +56,25 @@ function AnalysisControls({ payload, onAction, onFollowLive }: { payload: Candid
   const [engineId, setEngineId] = useState('');
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(5);
+  const [budgetKind, setBudgetKind] = useState<AnalysisBudget['kind']>('time');
+  const [depth, setDepth] = useState(12);
+  const [nodes, setNodes] = useState(1000000);
+  const [maxSeconds, setMaxSeconds] = useState(300);
+  const [restricted, setRestricted] = useState(false);
+  const [rootSelection, setRootSelection] = useState<{ sfen: string; moves: string[] }>({ sfen: '', moves: [] });
+  const [moveFilter, setMoveFilter] = useState('');
   const engine = engines.find(item => item.id === engineId) ?? engines.find(item => item.maxCandidates > 1) ?? engines[0];
   const status = payload.analysis?.status ?? 'idle';
   const busy = ['starting', 'running', 'stopping'].includes(status);
   const target = payload.analysisTarget;
   const targetSfen = target?.sfen ?? payload.currentSfen;
+  const budget: AnalysisBudget = budgetKind === 'infinite' ? { kind: 'infinite', maxSeconds } : { kind: budgetKind, value: budgetKind === 'time' ? seconds : budgetKind === 'depth' ? depth : nodes };
+  const legalMoves = useMemo(() => restricted ? legalRootMoves(targetSfen) : [], [restricted, targetSfen]);
+  const selectedMoves = rootSelection.sfen === targetSfen ? rootSelection.moves : [];
+  const candidateLimit = Math.min(engine?.maxCandidates ?? 1, restricted ? Math.max(1, selectedMoves.length) : 5);
+  const matchingMoves = legalMoves.filter(move => `${move.usi} ${move.label}`.toLowerCase().includes(moveFilter.toLowerCase()));
+  useEffect(() => { setRootSelection({ sfen: targetSfen, moves: [] }); setMoveFilter(''); }, [targetSfen]);
+  const selectMove = (usi: string, selected: boolean) => setRootSelection(current => ({ sfen: targetSfen, moves: selected ? [...(current.sfen === targetSfen ? current.moves : []), usi] : current.moves.filter(move => move !== usi) }));
   const labels = { idle: 'Ready to analyze', starting: 'Starting analysis engine…', running: 'Analyzing the selected position…', stopping: 'Closing analysis engine…', complete: 'Analysis complete', stopped: 'Analysis stopped', error: 'Analysis failed' };
   return <section className="analysis-controls" aria-label="Dedicated analysis">
     <h4>Analyze this position</h4>
@@ -70,21 +86,39 @@ function AnalysisControls({ payload, onAction, onFollowLive }: { payload: Candid
     {!targetSfen && <p role="alert">The selected position cannot be replayed. Choose another position or use the live game.</p>}
     <div className="analysis-fields">
       <label>Analysis engine<select aria-label="Analysis engine" value={engine?.id ?? ''} disabled={busy} onChange={event => setEngineId(event.target.value)}>{engines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Candidates<select aria-label="Analysis candidates" value={Math.min(count, engine?.maxCandidates ?? 1)} disabled={busy || !engine || engine.maxCandidates === 1} onChange={event => setCount(Number(event.target.value))}>{Array.from({ length: engine?.maxCandidates ?? 1 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>
-      <label>Search time<select aria-label="Analysis search time" value={seconds} disabled={busy} onChange={event => setSeconds(Number(event.target.value))}>{[1, 5, 10, 30, 60].map(value => <option key={value} value={value}>{value} seconds</option>)}</select></label>
+      <label>Candidates<select aria-label="Analysis candidates" value={Math.min(count, candidateLimit)} disabled={busy || !engine || candidateLimit === 1} onChange={event => setCount(Number(event.target.value))}>{Array.from({ length: candidateLimit }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>
+      <label>Search limit<select aria-label="Analysis search limit" value={budgetKind} disabled={busy} onChange={event => setBudgetKind(event.target.value as AnalysisBudget['kind'])}><option value="time">Time</option><option value="depth">Depth</option><option value="nodes">Nodes</option><option value="infinite">Continuous</option></select></label>
+      {budgetKind === 'time' && <label>Search time<select aria-label="Analysis search time" value={seconds} disabled={busy} onChange={event => setSeconds(Number(event.target.value))}>{[1, 5, 10, 30, 60].map(value => <option key={value} value={value}>{value} seconds</option>)}</select></label>}
+      {budgetKind === 'depth' && <label>Analysis depth<input aria-label="Analysis depth" type="number" min={1} max={100} step={1} value={depth} disabled={busy} onChange={event => setDepth(Number(event.target.value))} /></label>}
+      {budgetKind === 'nodes' && <label>Analysis node budget<input aria-label="Analysis node budget" type="number" min={1} max={1000000000} step={1} value={nodes} disabled={busy} onChange={event => setNodes(Number(event.target.value))} /></label>}
+      {budgetKind === 'infinite' && <label>Continuous safety stop<select value={maxSeconds} disabled={busy} onChange={event => setMaxSeconds(Number(event.target.value))}>{[60, 300, 900, 1800].map(value => <option key={value} value={value}>{value / 60} minute{value === 60 ? '' : 's'}</option>)}</select></label>}
     </div>
+    {budgetKind === 'infinite' && <p>Continuous analysis runs until Stop analysis, an engine reply, or the selected safety stop. It stays on its captured position when you navigate. Hiding the panel does not stop it; leaving the game releases its engine.</p>}
+    {(budgetKind === 'depth' || budgetKind === 'nodes') && <p>Depth accepts 1–100; nodes accepts 1–1,000,000,000. A 60-second safety limit retains partial results if the engine does not finish. Engine support varies.</p>}
+    {!validAnalysisBudget(budget) && <p role="alert">Choose a search limit within the supported range.</p>}
+    <label className="analysis-reuse"><input type="checkbox" checked={restricted} disabled={busy} onChange={event => setRestricted(event.target.checked)} />Restrict analysis to selected moves</label>
+    {restricted && <div className="analysis-root-moves">
+      <label>Find legal root move<input value={moveFilter} disabled={busy} maxLength={40} onChange={event => setMoveFilter(event.target.value)} placeholder="USI or Japanese notation" /></label>
+      <p>{selectedMoves.length} selected of {legalMoves.length} legal root moves. Choose at least one; candidates are limited to the selected move count. Selection resets when the target position changes.</p>
+      <button disabled={busy || !selectedMoves.length} onClick={() => setRootSelection({ sfen: targetSfen, moves: [] })}>Clear selected moves</button>
+      {selectedMoves.length > 0 && <p>Selected root moves: {selectedMoves.join(' ')}</p>}
+      <div className="analysis-root-options" role="group" aria-label="Legal root move choices">{matchingMoves.slice(0, 80).map(move => <label key={move.usi}><input type="checkbox" aria-label={`Analyze root move ${move.usi}`} checked={selectedMoves.includes(move.usi)} disabled={busy || (selectedMoves.length >= 256 && !selectedMoves.includes(move.usi))} onChange={event => selectMove(move.usi, event.target.checked)} />{move.label} ({move.usi})</label>)}</div>
+      {matchingMoves.length > 80 && <small>Showing the first 80 moves. Use the filter to find others.</small>}
+      <small>Only the first move is restricted; subsequent moves are searched normally. Both drops and promotion choices are listed when legal. Incompatible engine replies are reported as errors.</small>
+    </div>}
     {engine?.maxCandidates === 1 && <p>This engine does not advertise multiple candidates; analysis will request one line.</p>}
     <label className="analysis-reuse"><input type="checkbox" checked={payload.analysis?.reuseEnabled ?? false} disabled={busy} onChange={event => onAction({ type: 'reuse', enabled: event.target.checked })} />Keep analysis engine ready between searches</label>
     {payload.analysis?.reuseEnabled && <p>Matching settings reuse the engine. Settings changes restart it; Stop and errors close it. Idle engines close after two minutes.</p>}
     {payload.analysis?.engineReady && <p role="status">Analysis engine ready for the next position.</p>}
     {payload.analysis?.reused && <p>This search reused the analysis engine.</p>}
     <div className="analysis-buttons">
-      <button disabled={busy || !engine || !targetSfen} onClick={() => engine && onAction({ type: 'start', engineId: engine.id, rootSfen: targetSfen, candidates: Math.min(count, engine.maxCandidates), seconds, ...(target ? { targetKey: target.key } : {}) })}>Analyze position</button>
+      <button disabled={busy || !engine || !targetSfen || !validAnalysisBudget(budget) || (restricted && !selectedMoves.length)} onClick={() => engine && onAction({ type: 'start', engineId: engine.id, rootSfen: targetSfen, candidates: Math.min(count, candidateLimit), seconds: budgetKind === 'time' ? seconds : 60, ...(budgetKind === 'time' ? {} : { budget }), ...(restricted ? { searchMoves: [...selectedMoves] } : {}), ...(target ? { targetKey: target.key } : {}) })}>Analyze position</button>
       {payload.analysis?.engineRetained && <button disabled={busy} onClick={() => onAction({ type: 'release' })}>Close analysis engine</button>}
       <button disabled={!busy || status === 'stopping'} onClick={() => onAction({ type: 'stop' })}>Stop analysis</button>
       {payload.analysis?.search && <button disabled={busy} onClick={() => onAction({ type: 'clear' })}>Show game searches</button>}
     </div>
-    <p role="status">{labels[status]}{payload.analysis?.engineName ? ` · ${payload.analysis.engineName}` : ''}</p>
+    <p role="status">{payload.analysis?.stopReason === 'safety' && status === 'stopped' ? 'Continuous analysis stopped at its safety limit' : labels[status]}{payload.analysis?.engineName ? ` · ${payload.analysis.engineName}` : ''}</p>
+    {payload.analysis?.provenance && <p>Captured request: {analysisBudgetLabel(payload.analysis.provenance.budget)} · {payload.analysis.provenance.candidates} candidate(s){payload.analysis.provenance.searchMoves ? ` · root moves ${payload.analysis.provenance.searchMoves.join(' ')}` : ' · all legal root moves'}.</p>}
     {payload.analysis?.diagnostic && <p className="candidate-history">Engine message: {payload.analysis.diagnostic}</p>}
     {payload.analysis?.error && <p role="alert">{payload.analysis.error}</p>}
   </section>;

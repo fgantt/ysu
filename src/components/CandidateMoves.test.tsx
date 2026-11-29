@@ -89,3 +89,44 @@ it('offers shared reuse and explicit engine release without changing the start a
   expect((view.getByRole('checkbox', { name: 'Keep analysis engine ready between searches' }) as HTMLInputElement).disabled).toBe(true);
   expect((view.getByRole('button', { name: 'Close analysis engine' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it.each([
+  ['depth', { kind: 'depth', value: 18 }], ['nodes', { kind: 'nodes', value: 250000 }], ['infinite', { kind: 'infinite', maxSeconds: 900 }],
+] as const)('requests the %s analysis limit through the shared start action', (kind, budget) => {
+  const onAction = vi.fn(); const next = { ...payload, analysis: { status: 'idle' as const }, analysisEngines: [{ id: 'analysis', name: 'Analysis', maxCandidates: 5 }] };
+  const view = render(<CandidateMoves payload={next} isVisible onToggle={vi.fn()} onAnalysisAction={onAction} />);
+  fireEvent.change(view.getByLabelText('Analysis search limit'), { target: { value: kind } });
+  if (kind === 'depth') fireEvent.change(view.getByLabelText('Analysis depth'), { target: { value: '18' } });
+  if (kind === 'nodes') fireEvent.change(view.getByLabelText('Analysis node budget'), { target: { value: '250000' } });
+  if (kind === 'infinite') fireEvent.change(view.getByLabelText('Continuous safety stop'), { target: { value: '900' } });
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(onAction).toHaveBeenCalledWith({ type: 'start', engineId: 'analysis', rootSfen: payload.currentSfen, seconds: 60, candidates: 3, budget });
+});
+it('selects legal root moves, caps MultiPV, and clears the selection when the target changes', () => {
+  const onAction = vi.fn(); const next = { ...payload, analysis: { status: 'idle' as const }, analysisEngines: [{ id: 'analysis', name: 'Analysis', maxCandidates: 5 }] };
+  const view = render(<CandidateMoves payload={next} isVisible onToggle={vi.fn()} onAnalysisAction={onAction} />);
+  fireEvent.click(view.getByLabelText('Restrict analysis to selected moves'));
+  expect(view.getByRole('button', { name: 'Analyze position' })).toBeDisabled();
+  fireEvent.click(view.getByLabelText('Analyze root move 7g7f'));
+  expect(view.getByLabelText('Analysis candidates')).toHaveValue('1');
+  fireEvent.click(view.getByLabelText('Analyze root move 2g2f'));
+  expect(view.getByLabelText('Analysis candidates')).toHaveValue('2');
+  fireEvent.change(view.getByLabelText('Find legal root move'), { target: { value: '7g7f' } });
+  expect(view.queryByLabelText('Analyze root move 2g2f')).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Analyze position' }));
+  expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ candidates: 2, searchMoves: ['7g7f', '2g2f'] }));
+  view.rerender(<CandidateMoves payload={{ ...next, currentSfen: next.currentSfen.replace(' b ', ' w ') }} isVisible onToggle={vi.fn()} onAnalysisAction={onAction} />);
+  expect(view.getByRole('button', { name: 'Analyze position' })).toBeDisabled();
+  expect(view.getByLabelText('Analyze root move 3c3d')).not.toBeChecked();
+});
+it('blocks out-of-range limits and disables controls during an active search', () => {
+  const onAction = vi.fn(); const next = { ...payload, analysis: { status: 'idle' as const }, analysisEngines: [{ id: 'analysis', name: 'Analysis', maxCandidates: 5 }] };
+  const view = render(<CandidateMoves payload={next} isVisible onToggle={vi.fn()} onAnalysisAction={onAction} />);
+  fireEvent.change(view.getByLabelText('Analysis search limit'), { target: { value: 'depth' } });
+  fireEvent.change(view.getByLabelText('Analysis depth'), { target: { value: '101' } });
+  expect(view.getByRole('button', { name: 'Analyze position' })).toBeDisabled();
+  view.rerender(<CandidateMoves payload={{ ...next, analysis: { status: 'running' } }} isVisible onToggle={vi.fn()} onAnalysisAction={onAction} />);
+  expect(view.getByLabelText('Analysis search limit')).toBeDisabled();
+  expect(view.getByLabelText('Restrict analysis to selected moves')).toBeDisabled();
+  expect(view.getByRole('button', { name: 'Stop analysis' })).toBeEnabled();
+});

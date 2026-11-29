@@ -1,13 +1,14 @@
 import { Position } from 'tsshogi';
-import { searchBudgetCommand, validSearchBudget, type SearchBudget } from './searchBudget';
+import { analysisBudgetCommand, validAnalysisBudget, type AnalysisBudget } from './analysisLimits';
+import { validRootMoves } from '../utils/rootMoves';
 import type { EngineConfig } from '../types/engine';
 import { captureProvenance, type SearchProvenance } from '../utils/analysisProvenance';
 import { updateCandidateSearch, type CandidateSearch } from '../utils/candidateAnalysis';
 
 export type AnalysisStatus = 'idle' | 'starting' | 'running' | 'stopping' | 'complete' | 'stopped' | 'error';
-export interface AnalysisState { status: AnalysisStatus; provenance?: SearchProvenance; reuseEnabled?: boolean; engineReady?: boolean; engineRetained?: boolean; reused?: boolean; search?: CandidateSearch; engineName?: string; error?: string; diagnostic?: string }
-export interface AnalysisRequest { engine: EngineConfig; rootSfen: string; candidates: number; seconds: number; budget?: SearchBudget; searchMoves?: string[] }
-export type AnalysisAction = { type: 'start'; targetKey?: string; engineId: string; rootSfen: string; candidates: number; seconds: number } | { type: 'stop' } | { type: 'clear' } | { type: 'reuse'; enabled: boolean } | { type: 'release' };
+export interface AnalysisState { status: AnalysisStatus; stopReason?: 'user' | 'safety'; provenance?: SearchProvenance; reuseEnabled?: boolean; engineReady?: boolean; engineRetained?: boolean; reused?: boolean; search?: CandidateSearch; engineName?: string; error?: string; diagnostic?: string }
+export interface AnalysisRequest { engine: EngineConfig; rootSfen: string; candidates: number; seconds: number; budget?: AnalysisBudget; searchMoves?: string[] }
+export type AnalysisAction = { type: 'start'; targetKey?: string; engineId: string; rootSfen: string; candidates: number; seconds: number; budget?: AnalysisBudget; searchMoves?: string[] } | { type: 'stop' } | { type: 'clear' } | { type: 'reuse'; enabled: boolean } | { type: 'release' };
 export interface AnalysisTransport {
   listen: (id: string, onMessage: (message: string) => void, onError: (error: string) => void) => Promise<() => void>;
   options: (engineId: string) => Promise<Record<string, string>>;
@@ -81,7 +82,7 @@ export class AnalysisSession {
   private async finish(runtime: Runtime, status: AnalysisStatus, error?: string) {
     if (runtime.cancelled) return;
     runtime.cancelled = true;
-    this.update({ ...this.state, status: 'stopping' });
+    this.update({ ...this.state, status: 'stopping', error });
     try {
       await this.release(runtime);
       this.update({ ...this.state, status, error, search: this.state.search ? { ...this.state.search, complete: true } : undefined });
@@ -94,16 +95,16 @@ export class AnalysisSession {
     if (this.disposed || this.runtime) return;
     const { rootSfen, candidates, seconds } = request;
     const engine: EngineConfig = JSON.parse(JSON.stringify(request.engine));
-    const budget = { ...(request.budget ?? { kind: 'time' as const, value: seconds }) };
-    if (!engine.enabled || !Position.newBySFEN(rootSfen) || !Number.isInteger(candidates) || candidates < 1 || candidates > maxCandidates(engine) || !Number.isFinite(seconds) || seconds < 1 || seconds > 60 || !validSearchBudget(budget)) {
+    const budget = { ...(request.budget !== undefined ? request.budget : { kind: 'time' as const, value: seconds }) };
+    if (!engine.enabled || !Position.newBySFEN(rootSfen) || !Number.isInteger(candidates) || candidates < 1 || candidates > maxCandidates(engine) || !Number.isFinite(seconds) || seconds < 1 || seconds > 60 || !validAnalysisBudget(budget)) {
       this.update({ status: 'error', error: 'Choose an enabled engine, a valid position, a valid search budget, and a supported candidate count.' });
       return;
     }
-    const searchMoves = request.searchMoves ? [...request.searchMoves] : undefined;
     const root = Position.newBySFEN(rootSfen)!;
-    if (searchMoves && (!searchMoves.length || searchMoves.some(usi => { const move = root.createMoveByUSI(usi); return !move || move.usi !== usi || !root.isValidMove(move); }))) {
-      this.update({ status: 'error', error: 'Restricted search requires legal root moves.' }); return;
+    if (request.searchMoves !== undefined && (!validRootMoves(root, request.searchMoves) || candidates > request.searchMoves.length)) {
+      this.update({ status: 'error', error: 'Restricted search requires unique legal root moves and no more candidates than selected moves.' }); return;
     }
+    const searchMoves = request.searchMoves ? [...request.searchMoves] : undefined;
     const runtime: Runtime = { id: `analysis-${crypto.randomUUID()}`, cancelled: false, searching: false, spawned: false, setup: Promise.resolve() };
     this.runtime = runtime;
     const provenance = captureProvenance(engine, budget, candidates, undefined, searchMoves);
@@ -112,7 +113,12 @@ export class AnalysisSession {
       runtime.unlisten = await this.transport.listen(runtime.id, message => {
         if (runtime.cancelled || !runtime.searching || this.runtime !== runtime || !this.state.search) return;
         const search = updateCandidateSearch(this.state.search, message);
-        if (search !== this.state.search) this.update({ ...this.state, search });
+        if (search !== this.state.search) {
+          if (searchMoves && search.lines.some(line => line.moves.length && !searchMoves.includes(line.moves[0]))) {
+            void this.finish(runtime, 'error', 'The engine did not honor the restricted move search: a continuation starts outside the selected root moves.'); return;
+          }
+          this.update({ ...this.state, search });
+        }
         if (message.startsWith('bestmove ')) {
           const best = message.split(/\s+/)[1];
           if (searchMoves && !searchMoves.includes(best)) void this.finish(runtime, 'error', 'The engine did not honor the restricted move search.');
@@ -138,18 +144,22 @@ export class AnalysisSession {
       if (runtime.cancelled) return;
       runtime.searching = true;
       this.update({ ...this.state, status: 'running' });
-      runtime.watchdog = setTimeout(() => { void this.finish(runtime, 'error', budget.kind === 'time' ? 'The analysis engine did not finish within its time limit. Try a shorter search or another engine.' : 'The engine did not finish its depth/node search within the 60-second safety limit. Results are partial; try a smaller budget or another engine.'); }, budget.kind === 'time' ? budget.value * 1000 + 5000 : 60_000);
-      await this.transport.send(runtime.id, `${searchBudgetCommand(budget)}${searchMoves ? ` searchmoves ${searchMoves.join(' ')}` : ''}`);
+      runtime.watchdog = setTimeout(() => {
+        if (this.runtime !== runtime || runtime.cancelled) return;
+        if (budget.kind === 'infinite') void this.stop('safety');
+        else void this.finish(runtime, 'error', budget.kind === 'time' ? 'The analysis engine did not finish within its time limit. Try a shorter search or another engine.' : 'The engine did not finish its depth/node search within the 60-second safety limit. Results are partial; try a smaller budget or another engine.');
+      }, budget.kind === 'infinite' ? budget.maxSeconds * 1000 : budget.kind === 'time' ? budget.value * 1000 + 5000 : 60_000);
+      await this.transport.send(runtime.id, `${analysisBudgetCommand(budget)}${searchMoves ? ` searchmoves ${searchMoves.join(' ')}` : ''}`);
     })();
     try { await runtime.setup; }
     catch (error) { await this.finish(runtime, 'error', String(error)); }
   }
 
-  async stop() {
+  async stop(reason: 'user' | 'safety' = 'user') {
     const runtime = this.runtime;
     if (!runtime || runtime.cancelled) return;
     runtime.cancelled = true;
-    this.update({ ...this.state, status: 'stopping' });
+    this.update({ ...this.state, status: 'stopping', stopReason: reason, ...(reason === 'safety' ? { diagnostic: 'Continuous analysis reached its safety stop. Partial results have been retained.' } : {}) });
     try {
       await runtime.setup.catch(() => {});
       if (runtime.searching) await this.transport.send(runtime.id, 'stop').catch(() => {});

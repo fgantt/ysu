@@ -61,8 +61,9 @@ export class ReusableAnalysisSession {
   }
   async start(request: AnalysisRequest) {
     if (this.disposed || busy(this.state) || this.closing) return;
+    if (request.searchMoves !== undefined && !Array.isArray(request.searchMoves)) { this.update({ status: 'error', error: 'Restricted search requires a list of legal root moves.' }); return; }
     void this.current?.session?.dispose();
-    const snapshot: AnalysisRequest = { ...request, engine: JSON.parse(JSON.stringify(request.engine)), searchMoves: request.searchMoves ? [...request.searchMoves] : undefined, budget: request.budget ? { ...request.budget } : undefined };
+    const snapshot: AnalysisRequest = { ...request, engine: JSON.parse(JSON.stringify(request.engine)), searchMoves: request.searchMoves ? [...request.searchMoves] : undefined, budget: request.budget !== undefined ? { ...request.budget } : undefined };
     let resolveDone!: () => void;
     const done = new Promise<void>(resolve => { resolveDone = resolve; });
     const run: Run = { accepting: false, successful: false, cancelled: false, reused: false, saved: {}, done, resolveDone };
@@ -159,6 +160,7 @@ export class ReusableAnalysisSession {
     };
     run.session = new AnalysisSession(wrapped, value => {
       if (this.current !== run) return;
+      if (value.stopReason || (value.status === 'stopping' && value.error)) run.cancelled = true;
       if (['error', 'stopped', 'complete'].includes(value.status) && !run.process) run.resolveDone();
       this.update(value);
       if (value.status === 'error' && this.cached) void this.releaseEngine();

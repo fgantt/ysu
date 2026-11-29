@@ -143,3 +143,43 @@ it('retains partial results and retires a depth search at the safety limit', asy
   expect(f.transport.terminate).toHaveBeenCalledOnce();
   expect(f.unlisten).toHaveBeenCalledOnce();
 });
+
+it('sends explicit depth/node limits with validated root restrictions and captures their provenance', async () => {
+  for (const budget of [{ kind: 'depth' as const, value: 18 }, { kind: 'nodes' as const, value: 100000 }]) {
+    const f = fixture();
+    await f.session.start({ ...request, candidates: 2, budget, searchMoves: ['7g7f', '2g2f'] });
+    expect(f.transport.send).toHaveBeenLastCalledWith(expect.any(String), `go ${budget.kind} ${budget.value} searchmoves 7g7f 2g2f`);
+    expect(f.states.at(-1)?.provenance).toMatchObject({ budget, candidates: 2, searchMoves: ['7g7f', '2g2f'] });
+    f.message('info depth 12 score cp 30 pv 7g7f 3c3d'); f.message('bestmove 7g7f'); await settle();
+    expect(f.states.at(-1)?.status).toBe('complete');
+    await f.session.dispose();
+  }
+});
+it('runs continuous analysis beyond bounded watchdogs, then stops at its own safety limit with partial results', async () => {
+  vi.useFakeTimers(); const f = fixture();
+  await f.session.start({ ...request, budget: { kind: 'infinite', maxSeconds: 300 } });
+  expect(f.transport.send).toHaveBeenLastCalledWith(expect.any(String), 'go infinite');
+  f.message('info depth 20 score cp 70 pv 7g7f 3c3d');
+  await vi.advanceTimersByTimeAsync(299999); expect(f.states.at(-1)?.status).toBe('running');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(f.states.at(-1)).toMatchObject({ status: 'stopped', stopReason: 'safety', search: { lines: [{ score: 70 }] } });
+  expect(f.transport.send).toHaveBeenLastCalledWith(expect.any(String), 'stop');
+  expect(f.transport.terminate).toHaveBeenCalledOnce(); expect(f.unlisten).toHaveBeenCalledOnce();
+  const count = f.states.length; f.message('bestmove 7g7f'); expect(f.states).toHaveLength(count);
+});
+it('keeps only valid partial reports when an engine ignores selected root moves', async () => {
+  const f = fixture(); await f.session.start({ ...request, candidates: 1, searchMoves: ['7g7f'] });
+  f.message('info depth 5 score cp 10 pv 7g7f'); f.message('info depth 8 score cp 20 pv 2g2f'); await settle();
+  expect(f.states.at(-1)?.status).toBe('error'); expect(f.states.at(-1)?.error).toContain('did not honor');
+  expect(f.states.at(-1)?.search?.lines[0].moves).toEqual(['7g7f']); expect(f.transport.terminate).toHaveBeenCalledOnce();
+});
+it('rejects invalid limits and root selections before starting an engine', async () => {
+  for (const invalid of [
+    { budget: { kind: 'infinite', maxSeconds: 0 } }, { budget: { kind: 'depth', value: 101 } },
+    { candidates: 1, searchMoves: [] }, { candidates: 1, searchMoves: ['3c3d'] }, { candidates: 1, searchMoves: ['7g7f', '7g7f'] },
+    { candidates: 3, searchMoves: ['7g7f'] },
+  ]) {
+    const f = fixture(); await f.session.start({ ...request, ...invalid } as never);
+    expect(f.states.at(-1)?.status).toBe('error'); expect(f.transport.spawn).not.toHaveBeenCalled(); expect(f.transport.listen).not.toHaveBeenCalled();
+  }
+});

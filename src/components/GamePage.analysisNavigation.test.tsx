@@ -52,6 +52,18 @@ async function mountGame() {
 }
 
 describe('Connected analysis navigation', () => {
+  it('requests a depth-limited selected move at a history position while leaving play unchanged', async () => {
+    const controller = await mountGame(); const liveSfen = controller.getPosition().sfen;
+    fireEvent.click(screen.getByRole('button', { name: /Inspect game position after move 1:/ }));
+    const panel = within(screen.getByRole('region', { name: 'Candidate Moves panel' }));
+    fireEvent.change(panel.getByLabelText('Analysis search limit'), { target: { value: 'depth' } });
+    fireEvent.change(panel.getByLabelText('Analysis depth'), { target: { value: '18' } });
+    fireEvent.click(panel.getByLabelText('Restrict analysis to selected moves'));
+    fireEvent.click(panel.getByLabelText('Analyze root move 3c3d'));
+    fireEvent.click(panel.getByRole('button', { name: 'Analyze position' }));
+    expect(analysis.onAction).toHaveBeenLastCalledWith(expect.objectContaining({ rootSfen: positions[1], candidates: 1, budget: { kind: 'depth', value: 18 }, searchMoves: ['3c3d'] }));
+    expect(controller.getPosition().sfen).toBe(liveSfen);
+  });
   it('explores a repertoire continuation and persists its role without navigating the live game', async () => {
     const { newStudyLibrary, editStudyLibrary, STUDY_LIBRARY_KEY } = await import('../utils/studyLibrary');
     const { emptyStudy, saveVariation } = await import('../utils/variationTree');

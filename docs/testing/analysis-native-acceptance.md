@@ -44,6 +44,10 @@ Automated tests cover legacy-tree migration, independent chapters with identical
 
 Automated tests cover repertoire metadata and JSON compatibility, transpositions and independent roots, exact board/turn/hand matching, ignored move counters, text/repertoire/bookmark/study filters, preferred continuations with source paths, invalid SFEN, original-path navigation, and stale native references. Game-page coverage confirms that exploring a move leaves the live board and playing engines unchanged. Manual desktop coverage remains pending for native explorer navigation and large-library responsiveness. The source is the local study library; external book formats and population game statistics are not included.
 
+### Richer search controls follow-up — November 29, 2026
+
+Automated tests cover depth/node command routing, continuous safety stops and late replies, process reuse/retirement, root-move legality (drops/promotions), candidate caps, invalid/stale requests, restriction incompatibility, control state, captured settings and archive round trips. Manual desktop coverage remains pending for real engines' depth/node/infinite/searchmoves behavior and pop-out controls over a long run. Continuous analysis has a mandatory selectable safety stop; finite Engine Comparison and paired Game Review behavior remain unchanged.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:
