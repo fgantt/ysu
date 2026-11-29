@@ -2,6 +2,8 @@
 
 Yggdrasil Shogi is a desktop application for playing, learning, and studying Japanese chess. Play a local opponent, challenge a USI engine, watch two engines compete, or explore positions with candidate lines, variation trees, mate search, engine comparison, and game review.
 
+See the [analysis and training usage guide](docs/user/ANALYSIS_WORKFLOW.md) for complete instructions, storage limits, and backup/recovery, and the [feature delivery roadmap](docs/analysis-panels-roadmap.md) for implemented and remaining features. The same workflows are documented in Home → Help and panel-specific instructions.
+
 The application uses a React/TypeScript interface and a Tauri 2/Rust desktop backend. This repository contains the game interface and engine integration; the engine executables and their evaluation data are supplied separately. Some native configuration names and executable filenames still use the earlier **Shogi Vibe** name.
 
 ![Yggdrasil Night, one of the included wallpapers](output/imagegen/yggdrasil-night-natural.png)
@@ -45,7 +47,7 @@ Sliding pieces cannot pass through occupied squares. The **Help** page includes 
 - **Engine thinking:** optionally display the current candidate on the game board while an engine searches. Candidates may change before the engine selects its move.
 - **Piece tooltips and attacked-piece indicators:** enable or disable these in Settings to suit your familiarity with the pieces.
 - **Move history:** view played moves in English, KIF, USI, or CSA notation.
-- **Practice:** Name Identification, Movement Pattern Recognition, and Promotion Matching provide randomized recognition exercises, including promoted pieces, with feedback and scores.
+- **Practice:** Name Identification, Movement Pattern Recognition, and Promotion Matching provide randomized recognition exercises. **Mistake retries** reopens personal training positions saved from Game Review, with hidden solutions and feedback.
 
 ## Analysis and study workspace
 
@@ -90,6 +92,12 @@ Requested budgets do not guarantee equal work or strength. Depth/node searches h
 Review the current game or a selected saved study branch. Review compares a best-move search with a restricted search of the played move and estimates the evaluation loss when comparable scores are available. Stop retains completed rows. Filter larger estimated losses and inspect the played or best continuation on the Continuation Board.
 
 Review may use two searches per move. Engines must honor restricted-move searches; a failed restriction is reported rather than assigned a misleading estimate. Missing, bounded, and mate scores may have no numeric loss.
+
+### Mistake retry exercises
+
+Choose **Retry move N as exercise** in Game Review to hide the review table and solution. Answer on the board, including drops/promotions, or type a USI move and choose **Check my move**. The saved recommendation works offline. Other legal moves use an enabled engine for two equal-time best/attempted-move searches with frozen settings; estimated loss of 50 cp or less is accepted. Missing, bounded, mate, stopped, incompatible, and failed comparisons stay inconclusive. After grading, inspect **Engine response to your move**, or explicitly **Reveal solution**. Revealing before answering marks the attempt assisted. The game stays unchanged.
+
+**Save training position** keeps its captured board, solution, review source, and progress. Reopen it here or under Home → Practice → **Mistake retries**. The separate library supports 100 exercises within 2 MB; **Download training backup** and validated import preserve solutions/progress across installations. Game JSON and study JSON do not include this library. Storage failures retain session data for download, and damaged saved data is kept until a valid import explicitly repairs it.
 
 ### Saved analysis
 

@@ -19,6 +19,7 @@ import { PositionEditorLauncher } from './PositionEditor';
 import type { PositionEditorAction } from '../utils/positionEditor';
 
 export interface CandidatePayload {
+  training?: import('./MistakePractice').TrainingPayload;
   analysisArchive?: ArchiveSnapshot;
   archiveError?: string;
   targetError?: string;

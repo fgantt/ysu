@@ -52,6 +52,26 @@ async function mountGame() {
 }
 
 describe('Connected analysis navigation', () => {
+  it('retries and saves a reviewed move with solutions hidden while the live game stays unchanged', async () => {
+    const controller = await mountGame();
+    const liveSfen = controller.getPosition().sfen;
+    const spawns = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine').length;
+    act(() => window.dispatchEvent(new CustomEvent('secondary-view:open', { detail: 'review' })));
+    const panel = within(screen.getByRole('region', { name: 'Game Review panel' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Retry move 1 as exercise' }));
+    expect(panel.queryByRole('button', { name: 'Preview best line 1' })).toBeNull();
+    expect(panel.queryByLabelText('Continuation moves')).toBeNull();
+    fireEvent.change(panel.getByLabelText('Your move (USI)'), { target: { value: '7g7f' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Check my move' }));
+    expect(panel.getByText('Good move')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Save training position' }));
+    const saved = JSON.parse(localStorage.getItem('shogi-mistake-exercises')!);
+    expect(saved.exercises[0]).toMatchObject({ rootSfen: positions[0], bestLine: ['7g7f'], attempts: 1, solved: 1 });
+    expect(controller.getPosition().sfen).toBe(liveSfen);
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine')).toHaveLength(spawns);
+    fireEvent.click(panel.getByRole('button', { name: 'Back to review' }));
+    expect(panel.getByRole('button', { name: 'Preview best line 1' })).toBeTruthy();
+  });
   it('sends a composed tsume directly to analysis and study while keeping the running game unchanged', async () => {
     const controller = await mountGame();
     const liveSfen = controller.getPosition().sfen;

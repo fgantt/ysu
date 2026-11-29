@@ -1,0 +1,71 @@
+# Game records, analysis, and personal training
+
+This guide describes the delivered desktop workflow: play or import a game → inspect a reviewed position → explore a line or compose a diagram → save analysis → retry the position later. Open the game's **View** menu for Candidate Moves, Continuation Board / Variation Tree, Game Review, Evaluation, Mate Search, Engine Comparison, Engine Thinking, and USI Monitor. Each tool also has expandable in-app instructions; Home → Help → Analysis Tools collects them.
+
+## Save results and exchange game records
+
+**Save Game** keeps a named local record. **Export/Copy** generates text for sharing; **Load Game** opens a local record or imports pasted text. Imports validate the entire record before replacement, stop playing engines, and leave both sides human. Save the current game before replacing it.
+
+- JSON carries game data, supported branches and comments, result metadata, appearance, clock snapshots, and the per-game analysis archive when available. Use it for an application backup or transfer between installations.
+- KIF carries custom boards and hands, moves, branches, comments, move times rounded to whole seconds, and standard endings. It is the branch-aware interchange format.
+- CSA carries a single game line, custom board and hands, comments, whole-second times, and endings. Choose KIF or JSON if the record has branches; CSA export explains the limitation.
+- SFEN carries one position, side to move, and hands. It does not carry game history or the analysis archive.
+- Study JSON is exported from Variation Tree. It carries that study's roots, branches, and comments, separately from a game's JSON.
+
+Completed results remain completed after save/load. Known endings such as resignation, timeout, mate, and repetition use standard notation. When only a result is known, optional application metadata retains it without inventing an ending; other clients may ignore that metadata. Named local saves retain analysis identity with any supported record format, but exported KIF/CSA/SFEN do not embed analysis. A full portable record with analysis requires JSON.
+
+## Select one position across the analysis workspace
+
+Click a move in history, an Evaluation point, a saved study node, or a Continuation Board step. The shared selection determines the **Analysis target** in Candidate Moves. It can follow an earlier move or an independent study branch while the main board continues live play. Selecting a position does not send a move to the game or start a new engine search.
+
+Choose an enabled analysis engine, supported candidate count, and search time, then **Analyze position**. **Use live game position** explicitly returns analysis to the running board. Incoming search reports cannot overwrite a selected, pinned preview. The same selection is used by Mate Search and Engine Comparison, and is shared with supported native windows.
+
+Evaluation can use playing-engine searches or Game Review. Forced review points show the best-move score before each move; restricted played-move scores are not presented as after-position evaluations. Positive normalized scores favor Sente. Missing scores remain unplotted. Click a point or press Enter/Space on it; graph selection leaves the main game unchanged.
+
+## Review and explore games or branches
+
+In **Game Review**, choose Current game or Selected saved branch, an engine, and time per search. Review compares best-move and restricted played-move searches from the same root using equal time and frozen settings. It may use two searches per move. Stop preserves completed rows; restricted-search incompatibility is reported. Missing, bounded, and mate scores do not receive invented numeric losses.
+
+Choose a reviewed move, use First/Previous/Next/Last, or select a row's played/best continuation. With a navigation button focused, arrow keys and Home/End navigate the reviewed moves. An earlier-snapshot notice means the record changed after capture. Previewing an older review remains safe and does not replace the game.
+
+In Continuation Board, use Start/Previous/Next/End or click a move. Enable **Enter variation on board** to play legal branch moves, drops, and promotions. **Save preview line** retains a candidate as study branches; shared prefixes are reused. Add comments, select sibling branches, remove a subtree, or undo up to 20 tree edits. Each study can contain multiple starting positions. Study JSON exports the whole tree; KIF exports one root with its branches and comments. **Load selected branch as game…** deliberately replaces the game after offering a backup; it resets players to human and clocks to 30 minutes.
+
+## Keep analysis with a game
+
+Expand **Saved analysis for this game** in Candidate Moves or Continuation Board, or choose **Game archive** in Engine Thinking. Archives contain finished and partial searches, legal candidate lines, saved reviews, game notes, and per-search notes. Dedicated analysis, review, comparison, and mate runs capture engine configuration, executable path, reported engine name/version and author, effective options, requested limits, and restrictions when available. Missing settings are labeled unavailable; this is configuration evidence, not a binary fingerprint.
+
+Game identity isolates different games even when their moves match. An in-flight dedicated search keeps its original owner if another game is loaded. Open archived candidates or a saved review without starting an engine, including when no engines are enabled. The separate session search history resets on relaunch; clearing it does not clear the game archive.
+
+Limits are 100 searches, 10 reviews, and 2 MB per archive. **Download analysis backup** exports just that archive; import accepts the matching game/root and merges results, retaining newer entries and notes. Save Game → JSON includes both record and archive. Corrupt saved data is retained and automatic overwriting is blocked. When available, **Restore previous analysis backup** explicitly recovers a previous valid copy and retains the damaged original. Storage failures are displayed, and valid in-memory data stays downloadable. Keep backups outside the app to survive cleared application storage.
+
+## Compose a position visually
+
+Choose **Edit position…** in Candidate Moves or Continuation Board. The draft starts at the shared analysis target and stays fixed if live play or selection advances. Choose a piece side, optionally enable promoted pieces, select a palette piece, and click a square. Tools move, remove, change ownership, or promote/unpromote existing pieces. Placement/movement replaces a destination piece; adjust hands separately. Set both hands and Side to move.
+
+Use Standard position, Empty board and hands, or Tsume template, then Undo edit/Redo edit as needed. Setup checks identify excess stock across board and hands, duplicate kings, doubled pawns, immobile unpromoted pieces, a missing defending king, and the nonmoving side being in check. One-king tsume is supported. These checks do not prove that a position has a forced mate.
+
+**Use position for analysis** selects the diagram without starting an engine. Start a search in Candidate Moves, Mate Search, or Engine Comparison when ready. **Save position to study** creates/selects a persistent Variation Tree root, with study comments and exports available. Neither action changes the live game. A draft keeps its captured game association; close and reopen it after switching games.
+
+**SFEN import / export** imports into the draft only and offers a downloadable position. Malformed SFEN leaves the draft unchanged. Export normalizes move number to 1. Save a study to keep the diagram; closing the editor discards its unsaved draft.
+
+## Retry reviewed mistakes as exercises
+
+In Game Review, choose **Retry move N as exercise** for a row with a saved legal best line. Any such reviewed move can be retried; the estimated-loss filter helps find larger mistakes. The review table is replaced with an exercise so its continuations stay hidden. Select a piece and legal destination, select a hand piece for a drop, or type a USI move such as `7g7f`, `2b3c+`, or `P*5e`. Choose promotion when offered, then **Check my move**. The running game is unchanged.
+
+The first move of the saved engine recommendation is accepted offline, with its source labeled. To check another legal move, choose an enabled **Alternative-check engine** and **Time per checking search**. The app runs best-move and restricted attempted-move searches with the same root, engine, frozen settings, and time. An estimated loss of at most 50 cp is accepted as a good alternative. This check can take two searches plus startup time and may differ from the original review. Captured checking-engine settings are available with feedback.
+
+Scores are engine estimates, not proof. Missing, bounded, mate, interrupted, incompatible, or failed comparisons remain **Inconclusive** rather than being marked wrong. **Stop checking** cancels the owned engine; exiting the page disposes it. Live search PVs stay hidden while checking.
+
+After grading, **Engine response to your move** replays a continuation illustrating a reply or refutation when the engine supplied one. It is not an exhaustive proof against all defenses. **Reveal solution** shows the saved recommendation or the checking engine's best continuation. Revealing before answering marks the attempt assisted and prevents it counting as an unassisted success. **Try again with solution hidden** resets the exercise; **Back to review** restores the review table.
+
+Choose **Save training position** to keep the position, solution, review source, and progress. Reopen it under **Saved training positions**, or Home → Practice → **Mistake retries**. Opening or importing an exercise never starts an engine. Saved recommendations remain usable offline; alternatives need desktop engine access. Attempts and unassisted successes persist for saved exercises; inconclusive checks count as attempts, not successes.
+
+The training library is separate from game and study files: **Download training backup** includes its solutions and progress. Import validates every position and legal solution, merges IDs, and keeps newer entries. It supports 100 exercises within 2 MB. Remove entries explicitly to make room. Storage errors retain session data for download; unreadable data is preserved until a deliberate valid import repairs it. Game JSON, analysis backups, and study JSON do not include this library.
+
+## Related tools and limits
+
+Mate Search uses dedicated `go mate` support. No-mate, timeout, unsupported, failure, and a reported mate are distinct outcomes. Returned principal lines are checked for legal replay, attacking checks, and final checkmate; alternative defenses rely on the engine's solver.
+
+Engine Comparison accepts equal time/depth/node budgets for two configurations. Equal budgets do not imply equal strength or equal work. Requested limits and reported metrics are retained with the results. USI Monitor shows raw protocol traffic; manual stop/position/go/quit commands can interrupt a live engine.
+
+Recognition practice (Name Identification, Movement Pattern Recognition, Promotion Matching) remains available alongside personal mistake retries. Named studies/chapters, repertoire and position search, continuous search controls, batch jobs, and specialist networking/collaboration remain future features. See [the delivery roadmap](../analysis-panels-roadmap.md).

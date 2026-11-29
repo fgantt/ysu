@@ -3,10 +3,12 @@ import type { EngineConfig } from '../types/engine';
 import { recordKey, reviewSnapshotKey, type ReviewRecord, type ReviewRow, type ReviewState } from '../usi/gameReview';
 import './GameReview.css';
 import { AnalysisProvenance } from './AnalysisArchive';
+import { MistakePractice, type TrainingPayload } from './MistakePractice';
+import type { TrainingAction } from '../usi/mistakeTraining';
 export type ReviewEngineChoice = Pick<EngineConfig, 'id' | 'name' | 'display_name' | 'enabled' | 'is_favorite'>;
 export interface ReviewSelection { ply: number | null; best: boolean }
-interface Props { state: ReviewState; record: ReviewRecord; branch?: ReviewRecord; selection?: ReviewSelection; engines: ReviewEngineChoice[]; onStart: (engineId: string, seconds: number, scope?: 'game' | 'branch') => void; onStop: () => void; onPreview: (row: ReviewRow, best: boolean) => void }
-export function GameReview({ state, record, branch, engines, onStart, onStop, onPreview, selection: sharedSelection }: Props) {
+interface Props { training?: TrainingPayload; onTrainingAction?: (action: TrainingAction) => void; onRetry?: (row: ReviewRow) => void; state: ReviewState; record: ReviewRecord; branch?: ReviewRecord; selection?: ReviewSelection; engines: ReviewEngineChoice[]; onStart: (engineId: string, seconds: number, scope?: 'game' | 'branch') => void; onStop: () => void; onPreview: (row: ReviewRow, best: boolean) => void }
+export function GameReview({ state, record, branch, engines, onStart, onStop, onPreview, onRetry, training, onTrainingAction, selection: sharedSelection }: Props) {
   const [scope, setScope] = useState<'game' | 'branch'>('game');
   const selectedRecord = scope === 'branch' && branch ? branch : record;
   const [engineId, setEngineId] = useState('');
@@ -32,6 +34,7 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
     if (row) preview(row, useBest && row.bestLine.length > 0);
   };
   const changed = state.record && recordKey(state.record) !== recordKey(selectedRecord);
+  if (training?.state.exercise && onTrainingAction) return <MistakePractice payload={training} onAction={onTrainingAction} />;
   return <section aria-label="Game review">
     <p>For each move, searches the best continuation and the played move from the same starting position, with equal time and frozen engine settings. Loss estimates remain sensitive to search quality.</p>
     <div className="analysis-fields"><label>Review scope<select aria-label="Review scope" value={scope === 'branch' && !branch ? 'game' : scope} disabled={busy} onChange={event => setScope(event.target.value as 'game' | 'branch')}><option value="game">Current game</option><option value="branch" disabled={!branch?.moves.length}>Selected saved branch</option></select></label><label>Review engine<select aria-label="Review engine" value={engine?.id ?? ''} disabled={busy} onChange={event => setEngineId(event.target.value)}>{engines.filter(value => value.enabled).map(value => <option key={value.id} value={value.id}>{value.display_name || value.name}</option>)}</select></label>
@@ -68,8 +71,9 @@ export function GameReview({ state, record, branch, engines, onStart, onStop, on
     <ol className="review-moves">{rows.map(row => <li key={row.ply} aria-current={selected?.ply === row.ply ? 'step' : undefined} className={row.loss !== undefined && row.loss >= 150 ? 'review-flagged' : ''}>
       <strong>{row.ply}. {row.side} {row.move}</strong><span>{row.loss !== undefined ? `Estimated loss: ${row.loss} cp` : 'Loss unavailable (missing, bounded or mate score)'}</span>
       <small>{state.method === 'forced' ? 'Best / played: ' : ''}{row.before !== undefined ? `${row.before > 0 ? '+' : ''}${row.before} cp` : 'Unavailable'} → {row.after !== undefined ? `${row.after > 0 ? '+' : ''}${row.after} cp` : 'Unavailable'} · Sente perspective</small>
-      <div><button onClick={() => preview(row, false)}>Preview played move {row.ply}</button>{row.bestLine.length > 0 && <button onClick={() => preview(row, true)}>Preview best line {row.ply}</button>}</div>
+      <div><button onClick={() => preview(row, false)}>Preview played move {row.ply}</button>{row.bestLine.length > 0 && <button onClick={() => preview(row, true)}>Preview best line {row.ply}</button>}{onRetry && <button disabled={busy || !row.bestLine.length} onClick={() => onRetry(row)}>Retry move {row.ply} as exercise</button>}</div>
     </li>)}</ol>
     {onlyFlagged && !rows.length && state.rows.length > 0 && <p>No reviewed moves meet this threshold.</p>}
+    {training && onTrainingAction && <MistakePractice payload={training} onAction={onTrainingAction} />}
   </section>;
 }

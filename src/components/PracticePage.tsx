@@ -7,6 +7,13 @@ const PracticePage: React.FC = () => {
 
   const practiceExercises = [
     {
+      id: 'mistakes',
+      title: 'Mistake retries',
+      description: 'Practice positions saved from your game reviews with solutions hidden. Check good alternatives and inspect engine responses.',
+      icon: '♟',
+      difficulty: 'Personal training'
+    },
+    {
       id: 'name-identification',
       title: 'Name Identification',
       description: 'Learn to identify Shogi pieces by their appearance and kanji characters, including promoted pieces.',

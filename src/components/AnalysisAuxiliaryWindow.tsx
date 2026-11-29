@@ -31,6 +31,8 @@ export function AnalysisAuxiliaryWindow({ kind }: { kind: 'thinking' | 'continua
       onAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)}
       onPreview={value => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-change', value }).then(() => emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'continuation-detach' })).catch(console.error)}
     /> : <p>Waiting for comparison state.</p> : kind === 'thinking' ? <EngineThinking payload={payload} onArchiveAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} onHistoryAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)} /> : kind === 'review' ? payload.review ? <GameReview
+      training={payload.training} onTrainingAction={action => void emitTo('main', AUXILIARY_ACTION_EVENT, action).catch(console.error)}
+      onRetry={row => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'training-create', ply: row.ply, rootSfen: row.rootSfen, snapshot: reviewSnapshot, gameId: payload.analysisArchive?.archive.gameId }).catch(console.error)}
       state={payload.review.state} selection={payload.reviewSelection} record={payload.review.record} branch={payload.review.branch} engines={payload.review.engines}
       onStart={(engineId, seconds, scope) => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'review-start', engineId, seconds, scope }).catch(console.error)}
       onStop={() => void emitTo('main', AUXILIARY_ACTION_EVENT, { type: 'review-stop' }).catch(console.error)}

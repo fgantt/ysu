@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import HomePage from './components/HomePage';
 import GamePage from './components/GamePage';
 import PracticePage from './components/PracticePage';
+import MistakePracticePage from './components/MistakePracticePage';
 import PracticeExerciseDetail from './components/PracticeExerciseDetail';
 import HelpPage from './components/HelpPage';
 import AboutPage from './components/AboutPage';
@@ -180,6 +181,7 @@ function App() {
             />} 
           />
           <Route path="/practice" element={<PracticePage />} />
+          <Route path="/practice/mistakes" element={<MistakePracticePage />} />
           <Route path="/practice/:exerciseId" element={<PracticeExerciseDetail />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/about" element={<AboutPage />} />

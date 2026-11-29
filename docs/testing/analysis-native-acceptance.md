@@ -32,6 +32,10 @@ Automated tests cover per-game isolation, captured options and engine metadata, 
 
 Automated tests cover composition tools, promotion, both hands, turn selection, setup validation, SFEN transfer, undo/redo, stable drafts, selection for analysis, study persistence, and rejection of stale native actions. They also verify that the running game stays unchanged and selecting a position does not start an engine. Manual coverage remains pending for theme rendering and keyboard use in native Candidate Moves and Continuation Board windows, and engine execution from a composed tsume.
 
+### Mistake retry follow-up — November 28, 2026
+
+Automated tests cover hidden solutions, legal board/USI input, drops/promotions, offline saved recommendations, equal-budget alternative grading, frozen settings, response playback, assisted attempts, saved progress, validated training backups, quota/corruption handling, and engine cleanup. Game-page and native-action tests verify isolation from live play and stale-request rejection; Practice tests cover offline reopening. Manual desktop coverage remains pending for a real compatible engine's alternative checks, a restricted-search-incompatible engine, and popped-out review training/restart behavior. See the [usage guide](../user/ANALYSIS_WORKFLOW.md) for all delivered features.
+
 ## Local build note
 
 The installed macOS 27 SDK produced a linker error. The current debug app built successfully using the installed 14.4 SDK for that command only:

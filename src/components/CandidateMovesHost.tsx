@@ -5,6 +5,9 @@ import { AnalysisArchivePanel, type ArchiveAction } from './AnalysisArchive';
 import { recordSelection } from '../utils/analysisWorkspace';
 import { PositionEditorLauncher } from './PositionEditor';
 import { validatedEditorSfen, type PositionEditorAction } from '../utils/positionEditor';
+import { useMistakeTraining } from '../hooks/useMistakeTraining';
+import { createTrainingExercise } from '../utils/mistakeTraining';
+import type { TrainingAction } from '../usi/mistakeTraining';
 import { analysisTarget, selectedRecordPly, selectedVariationId, selectionSfen } from '../utils/analysisWorkspace';
 import { useThinkingHistory } from '../hooks/useThinkingHistory';
 import { thinkingHistoryStore, type ThinkingAction } from '../utils/thinkingHistory';
@@ -47,6 +50,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   const [archiveError, setArchiveError] = useState('');
   const { state, onAction } = useAnalysisSession(engines, archiveOwner);
   const review = useGameReview(record, engines, archiveOwner);
+  const training = useMistakeTraining(engines);
   useEffect(() => { onReviewChange?.(review.state); }, [review.state, onReviewChange]);
   const [localSelection, setLocalSelection] = useState<ContinuationState | null>(null);
   const selection = onSelectionChange ? sharedSelection ?? null : localSelection;
@@ -122,6 +126,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     review.start(engineId, seconds, scope === 'branch' ? branchRecord : record);
   };
   const analysisPayload: CandidatePayload = {
+    training: { state: training.state, library: training.library, error: training.error, engines, pieceThemeType: payload.pieceThemeType, boardBackground: payload.boardBackground },
     ...payload, analysisArchive: archiveSnapshot, archiveError, analysisTarget: target, targetError, reviewSelection, canLoadStudyGame: Boolean(onLoadStudyGame), analysis: state, mate: { state: mate.state, capabilities: mate.capabilities, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name })) }, comparison: { state: comparison.state, engines: engines.filter(engine => engine.enabled).map(engine => ({ id: engine.id, name: engine.display_name || engine.name, maxCandidates: maxCandidates(engine) })) }, variationStudy: displayedStudy, variationError, variationCanUndo: variationHistory.length > 0,
     review: { state: review.state, record, branch: branchRecord, engines: engines.map(({ id, name, display_name, enabled, is_favorite }) => ({ id, name, display_name, enabled, is_favorite })) }, continuation, continuationDetached: detached,
     searches: state.search ? [state.search] : payload.searches,
@@ -151,6 +156,10 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     updateContinuation({ context: review.state.record ? { record: review.state.record, rootPly: row.ply - 1 } : undefined, reviewSelection: { snapshot: reviewSnapshotKey(review.state), ply: row.ply, best }, rootSfen: row.rootSfen, moves: best ? [...row.bestLine] : row.playedLine?.length ? [...row.playedLine] : [row.move], step: 0, pinned: true, source: `Review move ${row.ply} · ${best ? 'Engine line' : 'Played move'}` });
     setDetached(true);
   }, [updateContinuation, review.state]);
+  const retryReview = (row: ReviewRow) => {
+    try { training.open(createTrainingExercise(review.state, row, archiveOwner?.gameId)); setTargetError(''); }
+    catch (error) { setTargetError(error instanceof Error ? error.message : 'This move cannot be retried.'); }
+  };
   const variationAction = (action: VariationAction) => {
     try {
       if (action.type === 'variation-load-game') {
@@ -239,7 +248,12 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
   }, []);
   const auxiliaryHandler = useRef<(action: AuxiliaryAction) => void>(() => {});
   auxiliaryHandler.current = action => {
-    if (action.type === 'position-editor-use') positionAction(action);
+    if (action.type === 'training-create') {
+      const row = review.state.rows.find(item => item.ply === action.ply);
+      if (row && row.rootSfen === action.rootSfen && action.snapshot === reviewSnapshotKey(review.state) && action.gameId === archiveOwner?.gameId && !['running', 'stopping'].includes(review.state.status)) retryReview(row);
+    }
+    else if (action.type.startsWith('training-')) training.onAction(action as TrainingAction);
+    else if (action.type === 'position-editor-use') positionAction(action);
     else if (action.type.startsWith('archive-')) archiveAction(action as ArchiveAction);
     else if (action.type === 'thinking-clear' || action.type === 'thinking-preview') thinkingAction(action);
     else if (action.type === 'mate-start' || action.type === 'mate-stop') mate.onAction(action);
@@ -312,7 +326,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
       <EngineComparison state={comparison.state} engines={analysisPayload.comparison!.engines} currentSfen={target.sfen} targetLabel={target.label} onAction={comparison.onAction} onPreview={value => { updateContinuation(value); setDetached(true); }} />
     </AnalysisPanelHost>
     <AnalysisPanelHost visible={reviewVisible} onReturn={() => setReviewVisible(true)} config={REVIEW_CONFIG} payload={analysisPayload} onDismiss={dismissReview}>
-      <GameReview selection={reviewSelection} state={review.state} record={record} branch={branchRecord} engines={engines} onStart={startReview} onStop={review.stop} onPreview={previewReview} />
+      <GameReview training={analysisPayload.training} onTrainingAction={training.onAction} onRetry={retryReview} selection={reviewSelection} state={review.state} record={record} branch={branchRecord} engines={engines} onStart={startReview} onStop={review.stop} onPreview={previewReview} />
     </AnalysisPanelHost>
   </>;
 }

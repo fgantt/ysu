@@ -1,0 +1,10 @@
+.mistake-practice { color: var(--color-text-primary); }
+.mistake-practice label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.mistake-practice input, .mistake-practice select, .mistake-practice textarea { padding: 6px; border: 1px solid var(--color-border-medium); border-radius: 4px; background: var(--color-bg-panel); color: var(--color-text-primary); max-width: 100%; box-sizing: border-box; }
+.mistake-practice textarea { min-height: 70px; resize: vertical; }
+.training-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.training-feedback { border-left: 3px solid var(--color-accent); padding: 8px 12px; margin: 12px 0; }
+.training-library { margin: 14px 0; padding: 10px; border: 1px solid var(--color-border-medium); border-radius: 5px; }
+.mistake-practice summary { cursor: pointer; }
+.mistake-practice p, .mistake-practice small { overflow-wrap: anywhere; }
+.mistake-practice-page { max-width: 900px; margin: 0 auto; padding: 24px; background: var(--color-bg-panel); color: var(--color-text-primary); }

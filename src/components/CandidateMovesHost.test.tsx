@@ -38,7 +38,7 @@ const comparisonMock = vi.hoisted(() => ({ state: { version: 1, busy: false, sid
 const handlers = new Map<string, (event: { payload: unknown }) => void>();
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (name, handler) => { handlers.set(name, handler); return () => { if (handlers.get(name) === handler) handlers.delete(name); }; }) }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: { getByLabel: vi.fn(async () => null) } }));
-vi.mock('../hooks/useAnalysisSession', () => ({ useAnalysisSession: () => ({ state: { status: 'idle' }, onAction: analysisAction }) }));
+vi.mock('../hooks/useAnalysisSession', async importOriginal => ({ ...await importOriginal<typeof import('../hooks/useAnalysisSession')>(), useAnalysisSession: () => ({ state: { status: 'idle' }, onAction: analysisAction }) }));
 vi.mock('../hooks/useMateSearch', () => ({ useMateSearch: () => mateMock }));
 vi.mock('../hooks/useEngineComparison', () => ({ useEngineComparison: () => comparisonMock }));
 vi.mock('../hooks/useGameReview', () => ({ useGameReview: () => ({ state: reviewMock.state, start: reviewStart, stop: vi.fn() }) }));
@@ -406,4 +406,25 @@ it('rejects invalid compositions and editor drafts belonging to another game thr
   expect(view.getByRole('alert')).toHaveTextContent('Add a king');
   expect(onSelectionChange).not.toHaveBeenCalled();
   expect(localStorage.getItem(VARIATION_STORAGE_KEY)).toBeNull();
+});
+
+it('creates native retry exercises only from a matching review and keeps stale exercise actions from revealing a reset solution', async () => {
+  reviewMock.state = { ...emptyReview, status: 'complete', method: 'forced', record, completed: 2, total: 2,
+    rows: [{ ply: 1, move: '7g7f', side: 'Sente', rootSfen: record.initialSfen, afterSfen: reviewPositions(record)[1], bestLine: ['2g2f', '8c8d'] }] };
+  const archiveOwner = { gameId: crypto.randomUUID(), record };
+  const view = render(<CandidateMovesHost payload={payload} record={record} archiveOwner={archiveOwner} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  fireEvent.keyDown(window, { code: 'Digit6', ctrlKey: true, altKey: true });
+  const request = { type: 'training-create', gameId: archiveOwner.gameId, ply: 1, rootSfen: record.initialSfen, snapshot: reviewSnapshotKey(reviewMock.state) };
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { ...request, snapshot: 'stale' } }));
+  expect(view.queryByLabelText('Your move (USI)')).toBeNull();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { ...request, gameId: 'foreign' } }));
+  expect(view.queryByLabelText('Your move (USI)')).toBeNull();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: request }));
+  expect(view.getByLabelText('Your move (USI)')).toBeTruthy();
+  expect(view.queryByRole('button', { name: 'Preview best line 1' })).toBeNull();
+  fireEvent.change(view.getByLabelText('Your move (USI)'), { target: { value: '2g2f' } });
+  fireEvent.click(view.getByRole('button', { name: 'Check my move' }));
+  expect(view.getByText('Good move')).toBeTruthy();
+  expect(analysisAction).not.toHaveBeenCalled();
 });
