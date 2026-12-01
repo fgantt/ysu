@@ -15,6 +15,7 @@ export interface GameSettings {
   player1TempOptions?: {[key: string]: string};
   player2TempOptions?: {[key: string]: string};
   useTauriEngine?: boolean;
+  matchup?: import('./utils/engineMatchup').EngineMatchup;
 }
 
 /**

@@ -165,6 +165,16 @@ Use an executable built for your operating system and CPU. Install its evaluatio
 
 The application has built-in-engine discovery for configured development/bundle locations, but this UI repository does not contain or build the separate playing-engine source. If that engine is unavailable, add your own USI executable through Engine Management. Do not rely on the legacy root `build.sh`, which refers to engine sources no longer present here.
 
+### Engine matchup settings
+
+Before a game with two AI players launches either engine, **Check engine matchup settings** compares thread/hash aliases, evaluation paths, pondering, books and supported timing options. Values identify advertised defaults, saved settings and per-game overrides. Per-game overrides are merged with saved options; the displayed submission is frozen for that start. Empty networks, missing files, resource differences and unavailable information are visible. File availability and submitted options do not prove successful loading or acceptance.
+
+Review **Proposed resource adjustments**, choose **Match settings** to stage shared thread/hash values within both engines' limits and known machine resources, then **Play with matched settings**. **Undo resource adjustments** restores the original comparison. **Play as is** permits intentional asymmetry. Matching does not change global options or infer network compatibility; use New Game → Engine Options for network, book and timing edits. Searches alternate and this coordinator does not ponder. Physical-memory estimates are available on macOS/Linux; unavailable capacity is labeled unknown.
+
+**Don't ask again for this pair** remembers the exact configuration/settings/clock/resource/file comparison; material changes show it again. Reset it under Settings → Engines → **Reset matchup reminders**. Startup failures and evaluation-loading diagnostics remain visible even for remembered comparisons. The backend waits for `readyok` separately from `usiok` and fails startup if option commands cannot be sent.
+
+Open **Engine matchup settings** on the game page to inspect the original playing engines' identities, paths, settings, decision and bounded launch diagnostics. JSON games and game-library backups include this capture. Named local KIF/CSA/SFEN saves keep it in app metadata; exported KIF/CSA/SFEN text does not. Loading a game never runs captured paths or applies captured settings. These records remain separate from later review/analysis engine settings. The comparison improves transparency; it does not promise equal engine strength or statistical fairness.
+
 ## Appearance
 
 Settings provides color palettes, a **Dynamic** palette derived from board/piece colors, searchable piece themes with promotion previews and attribution, board surfaces, wallpaper galleries, sound controls, and **Slim Shogi** or **Classic Shogi** layouts. Preferences are remembered locally.

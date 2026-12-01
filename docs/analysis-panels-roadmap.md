@@ -1,6 +1,6 @@
 # Analysis and learning feature delivery
 
-Updated November 29, 2026. This is the current delivery status for the feature comparison plan; [the usage guide](user/ANALYSIS_WORKFLOW.md) describes user workflows, limits, backups, and engine compatibility. [README](../README.md) is the entry point. In-app Help → Analysis Tools and each panel's expandable instructions describe the same features.
+Updated December 1, 2026. This is the current delivery status for the feature comparison plan; [the usage guide](user/ANALYSIS_WORKFLOW.md) describes user workflows, limits, backups, and engine compatibility. [README](../README.md) is the entry point. In-app Help → Analysis Tools and each panel's expandable instructions describe the same features.
 
 Earlier implementation notes are retained in the [delivery history](archive/ANALYSIS_PANELS_DELIVERY_HISTORY.md). Statements there describe their original delivery dates; this page and the usage guide describe current behavior.
 
@@ -20,6 +20,8 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 9. **Library and batch jobs.** Home → Game Library imports record files, pasted records and existing named local saves. Metadata/result/job-status filters and paginated selection support local collections. A persistent serial queue captures each engine configuration, saved options and budget, skips matching requests, and explicitly starts/resumes reviews or starting-position mate searches. Review checkpoints retain finished move pairs; interrupted pairs restart. Missing/changed engine configurations fail before launch; imported executable paths are never launched directly. Mate timeout/unsupported/failure remain inconclusive. Results are attached to game archives and portable game/library JSON. Reload/restore never starts engines. Limits: 200 games, 1000 jobs, 4096 moves per game, 8 MB.
 
+11. **Engine matchup settings check.** Two-AI starts compare captured effective settings before launch, offer reviewed per-game resource matching or intentional asymmetry, remember exact comparisons with reset/invalidation, and persist original settings plus startup diagnostics with games. This groundwork precedes broader specialist paired matches/leagues; see delivered behavior below.
+
 ## Existing tools retained and connected
 
 - Candidate Moves: up to five advertised MultiPV lines, score bounds/mate labels, captured roots, pinned previews, optional reusable engine process, conservative temporary options, and explicit release/idle cleanup.
@@ -33,41 +35,21 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 ## Remaining priorities
 
-
-
 10. **Specialist expansion:** choose according to audience—shared coaching studies, paired matches/leagues, or CSA networking. Record-format support does not imply CSA networking.
-11. **Engine matchup settings check:** before an engine-vs-engine game, compare effective settings, highlight resource/evaluation/book mismatches, offer deliberate adjustments or play-as-is, and retain both engines' settings with the game. Treat this as groundwork for trustworthy paired matches and leagues; it can be delivered independently of that larger feature. See the proposed scope below.
 
-## Planned: engine matchup settings check
+## Engine matchup settings check — delivered behavior
 
-Requested November 29, 2026 after a reported engine-project matchup used very different thread/hash settings and an unset evaluation-file option without making those differences visible in the GUI. This feature is planned, not implemented. Matching configuration improves transparency and comparability; it does not guarantee equal engine strength or a statistically fair contest.
+The independently scoped matchup check was delivered before broader paired matches/leagues. Both AI players trigger the comparison before either playing engine launches, for Home starts and New Game. It shows original option names, sources and effective advertised-default/saved/per-game values. Full saved-plus-per-game maps are frozen and submitted explicitly; per-game overrides no longer discard unrelated saved settings. The backend's existing runtime-ID fallback remains intact.
 
-### Pre-game comparison
+Known thread/hash aliases align. Evaluation file/directory options, pondering, opening book and supported delay/overhead fields remain distinct. Empty network settings are uncertain rather than proof of missing evaluation; the backend checks explicitly configured paths relative to the engine's working directory without executing or downloading weights. File availability does not establish loading. Missing metadata/options or inspection are visible.
 
-- Run when both players are AI, before starting either playing engine. Compare the effective combination of advertised defaults, saved configuration, and per-game overrides. Distinguish explicit values, defaults, unsupported settings, and unknown/unavailable values; an empty override object is not proof that an engine has no effective options.
-- Show a side-by-side settings comparison, preserving each engine's original option names. Normalize known equivalents such as `Threads`/`USI_Threads` and `Hash`/`USI_Hash`; use explicit engine-aware mappings for evaluation files, pondering, books, `MoveOverhead`, and `NetworkDelay` rather than treating similarly named options as universally interchangeable.
-- Include evaluation/network configuration and evidence of loading when available, thread count, hash size, pondering, opening-book behavior, clock/time controls, and overhead/delay settings. Highlight differences and explain their likely consequence without labeling the stronger engine or declaring the match fair.
+Warnings cover at least 2× thread/hash differences, missing/wrong-type evaluation paths, book/ponder/time differences, invalid bounds and no explicit options. Individual threads are compared with process-available logical CPUs. The coordinator does not send `go ponder` or `ponderhit`, so alternating thread allocations are not added as concurrent use. Combined hashes above 25% of physical memory are flagged; physical memory is not free memory and excludes engine/evaluation overhead. Physical-memory reporting is available on macOS/Linux; other platforms display unknown.
 
-### Warnings and uncertainty
+**Match settings** first presents and then stages common thread/hash values within both advertised integer ranges and known machine limits, using the lower current value when feasible. Both the original and adjusted comparison are reviewable before Play. It changes per-game submissions only. Network/book/timing edits use New Game → Engine Options. No compatible network is inferred from filenames or transferred between engines, and automatic compatible-weight discovery is not delivered.
 
-- Flag an empty or missing evaluation-file setting when the engine is known to require an external network, an explicitly configured file that cannot be found, or a reported load failure. Empty paths alone do not establish that evaluation is missing: an engine may have embedded/default weights or use another evaluation method. Distinguish configured file, file availability, confirmed load, and unknown status.
-- Warn about substantially different thread/hash allocations, mismatched book or pondering policies, and options that could not be loaded or applied. Define and test the resource-difference thresholds during implementation; show the underlying values regardless.
-- If pondering is actually supported/enabled, warn when concurrent search allocations exceed the machine's reported CPU capacity. Show the capacity source and uncertainty; equal thread counts in alternating searches do not necessarily imply CPU contention. Account for memory feasibility as well as each engine's advertised bounds.
-- Flag a launch path that would send no explicit options and explain which defaults would remain in effect. Treat failure to retrieve settings separately from an intentional choice to use defaults.
+**Play as is** records the deliberate choice. **Don't ask again for this pair** remembers the complete configuration/options/clocks/capacity/file-state comparison, including executable timestamps, with up to 20 remembered comparisons. Material changes invalidate it. Unknown option retrieval or failed inspection cannot be dismissed. Settings → Engines → Reset matchup reminders clears it. Submitted options are not proof of acceptance; startup must receive a distinct `readyok`, option transport failures abort startup, and bounded startup identity/diagnostic reports are retained and shown even for remembered comparisons.
 
-### User choices
-
-- **Match settings:** first show the proposed per-game changes. Choose shared thread/hash values within both engines' supported ranges and available resources, retaining engine-specific option names. If there is no compatible common value, explain that instead of silently clamping to different values. Make book/ponder policy and time-related differences reviewable. Keep saved global configurations unchanged unless the user separately chooses to save them.
-- For a known compatible evaluation file, offer the detected file with its engine association and a chance to change it. Do not guess network compatibility from a filename, copy one engine's network to another, or silently download weights. Unresolved evaluation warnings remain visible after resource matching.
-- **Play as is:** retain the chosen settings and allow intentional asymmetric experiments.
-- **Don't ask again for this pair:** remember the choice for the two engine configurations and the settings/capabilities being compared. Make it reversible in settings and invalidate it when material engine/version/options changes alter the matchup. A dismissed comparison must not suppress engine-start or evaluation-load failures.
-
-### Game provenance and acceptance
-
-- Save both playing engines' reported identity/version, relevant paths, advertised defaults, effective options submitted at launch, per-game overrides, time controls, pre-game warnings, and the user's decision with the game. Record any available application/load diagnostics separately; submitted settings are not proof that the engine accepted them or loaded a network.
-- Make the captured settings inspectable from a saved game and include them in portable game JSON. Keep original matchup settings distinct from engines/settings used for later game review; applying captured settings to a new run must be an explicit action.
-- Test alias mapping, override precedence, missing metadata/options, embedded/default evaluation, missing/incompatible networks, option bounds, same-engine/different-configuration pairs, pondering contention, preference invalidation, play-as-is, unchanged global settings, and settings persistence/export. Verify the real start-game path as well as any future league/batch entry point.
-- Existing integration points: `StartGameModal.tsx` already selects both engines and holds temporary per-player options; `GamePage.tsx` launches playing engines with those options; `src-tauri/src/engine_validator.rs` reads advertised option metadata. Audit actual option resolution and launch behavior before implementing the comparison, including the reported no-options case.
+**Engine matchup settings** on the game page exposes the original playing-engine capture and launch reports, separate from later analysis provenance. Game JSON and library backups preserve it; named KIF/CSA/SFEN saves preserve it only in local app metadata. External text formats do not carry this app-specific capture. Loading never reapplies these options or executes captured paths.
 
 ## Implementation and verification references
 
@@ -76,6 +58,7 @@ Requested November 29, 2026 after a reported engine-project matchup used very di
 - Persistence: `analysisArchive.ts`, `analysisProvenance.ts`, `reviewPersistence.ts`, game save/load integration.
 - Composition: `PositionEditor`, `positionEditor.ts`, and main-owned native actions.
 - Training: `mistakeTraining.ts` utilities/store and USI coordinator, `useMistakeTraining`, `MistakePractice`, Game Review/native actions, and Practice route.
+- Matchups: `engineMatchup.ts`, `matchupService.ts`, `EngineMatchupCheck`, `useMatchupCheck`, GamePage starts/persistence, and Rust inspection/handshake diagnostics.
 - Game library/batch: `gameLibrary.ts`, `libraryBatch.ts`, `GameLibraryPage`, and checkpoint support in `gameReview.ts`.
 - Exploration: `positionExplorer.ts`, `PositionExplorer`, study repertoire metadata, and main-owned source resolution.
 - In-app documentation: `src/help/guides.ts`; external usage: `docs/user/ANALYSIS_WORKFLOW.md`.

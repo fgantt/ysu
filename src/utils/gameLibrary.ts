@@ -128,7 +128,7 @@ export class GameLibraryStore {
       const parsed = parseGame(raw, format);
       if (!parsed.success || !parsed.data) throw new Error(`${name}: ${parsed.error}`);
       const extra = extras[name];
-      return { name, game: { ...parsed.data, appearance: parsed.data.appearance ?? extra?.appearance, clockSnapshots: parsed.data.clockSnapshots ?? extra?.clockSnapshots, analysis: parsed.data.analysis ?? extra?.analysis, metadata: { ...parsed.data.metadata, gameId: parsed.data.metadata.gameId ?? extra?.gameId } } };
+      return { name, game: { ...parsed.data, appearance: parsed.data.appearance ?? extra?.appearance, clockSnapshots: parsed.data.clockSnapshots ?? extra?.clockSnapshots, analysis: parsed.data.analysis ?? extra?.analysis, matchup: parsed.data.matchup ?? extra?.matchup, metadata: { ...parsed.data.metadata, gameId: parsed.data.metadata.gameId ?? extra?.gameId } } };
     });
     return this.add(records);
   }

@@ -1,3 +1,7 @@
+import { useMatchupCheck } from '../hooks/useMatchupCheck';
+import { MatchupDetails } from './EngineMatchupCheck';
+import { prepareMatchup, savedEngineOptions } from '../utils/matchupService';
+import { parseMatchup, type EngineMatchup } from '../utils/engineMatchup';
 import { useAnalysisArchive } from '../hooks/useAnalysisArchive';
 import { analysisArchiveStore, parseAnalysisArchive, validGameId } from '../utils/analysisArchive';
 import { recordSelection, selectedRecordPly, reviewEvaluationPoints, sameRecord, analysisTarget } from '../utils/analysisWorkspace';
@@ -108,6 +112,23 @@ const GamePage: React.FC<GamePageProps> = ({
     };
   };
   const controller = useShogiController();
+  const matchupCheck = useMatchupCheck();
+  const [capturedMatchup, setCapturedMatchupState] = useState<EngineMatchup>();
+  const matchupRef = useRef<EngineMatchup | undefined>(undefined);
+  const setCapturedMatchup = (value?: EngineMatchup) => { matchupRef.current = value; setCapturedMatchupState(value); };
+  const [startupProblem, setStartupProblem] = useState('');
+  const captureLaunch = (side: 0 | 1, runtimeId: string, status: 'ready' | 'failed', messages: string[]) => {
+    const current = matchupRef.current;
+    if (!current) return;
+    const bounded = (messages.length > 128 ? [...messages.slice(0, 2), ...messages.slice(-126)] : messages).map(message => message.slice(0, 4096));
+    setCapturedMatchup({ ...current, launches: [...(current.launches ?? []).filter(launch => launch.side !== side), { side, runtimeId, status, messages: bounded }] });
+    if (bounded.some(message => /(?:failed|error|cannot|could not|unable).*(?:eval|nnue|network)|(?:eval|nnue|network).*(?:failed|error|not found|missing)/i.test(message))) setStartupProblem('An engine reported a possible evaluation/network loading failure. Inspect Engine matchup settings and USI Monitor; submitted settings do not establish successful loading.');
+  };
+  const captureRuntimeDiagnostic = (runtimeId: string, message: string) => {
+    const launch = matchupRef.current?.launches?.find(item => item.runtimeId === runtimeId);
+    if (launch) captureLaunch(launch.side, runtimeId, message === 'Engine process died' ? 'failed' : launch.status, [...launch.messages, message]);
+    if (message === 'Engine process died') setStartupProblem('A playing engine process died. Inspect its diagnostics and start a new game when ready.');
+  };
   const [gameId, setGameId] = useState(() => crypto.randomUUID() as string);
   const gameIdRef = useRef(gameId);
   const replaceGameId = (id = crypto.randomUUID() as string) => { gameIdRef.current = id; setGameId(id); };
@@ -205,7 +226,7 @@ const GamePage: React.FC<GamePageProps> = ({
   const [isExitConfirmModalOpen, setIsExitConfirmModalOpen] = useState(false);
   const [savedGames, setSavedGames] = useState<{[key: string]: string}>({});
   const [savedReplayMetadata, setSavedReplayMetadata] = useState<{
-    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots' | 'analysis'> & { gameId?: string };
+    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots' | 'analysis' | 'matchup'> & { gameId?: string };
   }>({});
   const [isInCheck, setIsInCheck] = useState(false);
   const [kingInCheckSquare, setKingInCheckSquare] = useState<Square | null>(null);
@@ -424,7 +445,7 @@ const GamePage: React.FC<GamePageProps> = ({
         
         // Set time controls from navigation state or use defaults
         const minutesPerSide = stateMinutesPerSide || 30;
-        const byoyomiInSeconds = stateByoyomiInSeconds || 10;
+        const byoyomiInSeconds = stateByoyomiInSeconds ?? 10;
         controller.setTimeControls(minutesPerSide * 60 * 1000, minutesPerSide * 60 * 1000, byoyomiInSeconds * 1000);
         resetClock(minutesPerSide * 60 * 1000, byoyomiInSeconds * 1000);
         clockSnapshotsRef.current = [{
@@ -506,7 +527,7 @@ const GamePage: React.FC<GamePageProps> = ({
               setPlayer2Type(player2Type);
               
               // Initialize engines FIRST
-              await initializeTauriEngines({
+              const initialized = await initializeTauriEngines({
                 player1Type,
                 player2Type,
                 player1EngineId: engine1,
@@ -519,7 +540,7 @@ const GamePage: React.FC<GamePageProps> = ({
                 initialSfen: stateInitialSfen
               });
               
-              if (initializationGeneration !== playingGenerationRef.current) return;
+              if (!initialized || initializationGeneration !== playingGenerationRef.current) return;
               console.log('[Navigation Init] Engines initialized, starting game...');
               
               // THEN start the game - this will trigger the AI effect with engines ready
@@ -1136,6 +1157,20 @@ const GamePage: React.FC<GamePageProps> = ({
 
 
   const handleStartGame = async (settings: GameSettings) => {
+    if (settings.player1Type === 'ai' && settings.player2Type === 'ai') {
+      try {
+        const response = await invoke<CommandResponse<EngineConfig[]>>('get_engines');
+        if (!response.success || !response.data) throw new Error(response.message ?? 'Engine configurations unavailable.');
+        const enabled = response.data.filter(engine => engine.enabled);
+        const fallback = enabled.find(engine => engine.is_builtin) ?? enabled[0];
+        const first = enabled.find(engine => engine.id === (settings.player1EngineId ?? fallback?.id));
+        const second = enabled.find(engine => engine.id === (settings.player2EngineId ?? fallback?.id));
+        if (!first || !second) throw new Error('Choose two enabled installed engines.');
+        const matchup = await matchupCheck.check(await prepareMatchup([first, second], settings));
+        if (!matchup) return;
+        settings = { ...settings, player1EngineId: first.id, player2EngineId: second.id, matchup };
+      } catch (error) { setStartupProblem(String(error)); return; }
+    }
     playingGenerationRef.current++;
     const startGeneration = playingGenerationRef.current;
     playingMessagesSuspended.current = true;
@@ -1227,7 +1262,7 @@ const GamePage: React.FC<GamePageProps> = ({
       controller.setDisableAutoEngineMove(true);
       console.log('[handleStartGame] Tauri mode enabled, auto engine moves disabled');
       
-      await initializeTauriEngines(updatedSettings);
+      if (!await initializeTauriEngines(updatedSettings)) return;
     } else {
       setUseTauriEngine(false);
       // Set player types and enable automatic engine move requests for non-Tauri mode
@@ -1284,17 +1319,32 @@ const GamePage: React.FC<GamePageProps> = ({
     let runtimePlayer2Id: string | null = null;
     
     try {
+      setStartupProblem('');
       // Load engine configs
       console.log('[initializeTauriEngines] Loading engine configs...');
       const response = await invoke<CommandResponse<EngineConfig[]>>('get_engines');
       console.log('[initializeTauriEngines] Engine configs response:', response);
       
       if (!response.success || !response.data) {
-        console.error('[initializeTauriEngines] Failed to load engines:', response);
-        return;
+        throw new Error(response.message ?? 'Engine configurations could not be loaded.');
       }
 
-      if (isStale()) return;
+      if (isStale()) return false;
+      if (settings.player1Type === 'ai' && settings.player2Type === 'ai') {
+        const first = response.data.find(engine => engine.id === settings.player1EngineId && engine.enabled !== false);
+        const second = response.data.find(engine => engine.id === settings.player2EngineId && engine.enabled !== false);
+        if (!first || !second) throw new Error('Choose two enabled installed engines.');
+        let matchup = settings.matchup;
+        if (!matchup || JSON.stringify(matchup.sides.map(side => [side.engine.id, side.engine.path, side.engine.metadata])) !== JSON.stringify([first, second].map(engine => [engine.id, engine.path, engine.metadata]))) {
+          const prepared = await prepareMatchup([first, second], settings);
+          if (isStale()) return false;
+          matchup = await matchupCheck.check(prepared);
+        }
+        if (!matchup || isStale()) return false;
+        parseMatchup(matchup);
+        setCapturedMatchup(matchup);
+        settings = { ...settings, player1TempOptions: matchup.sides[0].submitted, player2TempOptions: matchup.sides[1].submitted };
+      } else setCapturedMatchup(undefined);
 
       // Store engines for display name lookup in USI monitor
       setAvailableEngines(response.data);
@@ -1321,13 +1371,26 @@ const GamePage: React.FC<GamePageProps> = ({
           // Generate unique runtime ID (timestamp + random) to allow same engine for both players
           const runtimeId = `${player1EngineId}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
           console.log('[initializeTauriEngines] Spawning player 1 engine with runtime ID:', runtimeId);
+          const launchOptions1 = settings.player1Type === 'ai' && settings.player1Type === settings.player2Type ? settings.player1TempOptions : { ...await savedEngineOptions(engine.id), ...(settings.player1Type === 'ai' ? settings.player1TempOptions : recommendationEngineOptions) };
+          if (isStale()) {
+            await Promise.allSettled(engineIds.map(engineId => invoke('stop_engine', { engineId })));
+            return false;
+          }
           const spawnResult = await invoke<CommandResponse>('spawn_engine', {
             engineId: runtimeId,
             name: engine.name,
             path: engine.path,
-            tempOptions: (settings.player1Type === 'ai' && settings.player1TempOptions) || null,
+            tempOptions: launchOptions1,
           });
           console.log('[initializeTauriEngines] Player 1 spawn result:', spawnResult);
+          if (isStale()) {
+            const owned = spawnResult.success ? [...engineIds, runtimeId] : engineIds;
+            await Promise.allSettled(owned.map(engineId => invoke('stop_engine', { engineId })));
+            return false;
+          }
+          const startupMessages1 = (spawnResult.data as { startupMessages?: string[] } | undefined)?.startupMessages ?? [];
+          captureLaunch(0, runtimeId, spawnResult.success ? 'ready' : 'failed', spawnResult.success ? startupMessages1 : [spawnResult.message ?? 'Engine failed to start.', ...startupMessages1]);
+          if (!spawnResult.success) throw new Error(spawnResult.message ?? 'Engine failed to start.');
           
           if (spawnResult.success) {
             engineIds.push(runtimeId);
@@ -1339,7 +1402,11 @@ const GamePage: React.FC<GamePageProps> = ({
             
             // Send usinewgame to prepare for a new game
             console.log('[initializeTauriEngines] Sending usinewgame to player 1 engine...');
-            await sendUsiCommand(runtimeId, 'usinewgame');
+            const preparedGame1 = await sendUsiCommand(runtimeId, 'usinewgame');
+            if (!preparedGame1.success) {
+              captureLaunch(0, runtimeId, 'failed', [...startupMessages1, preparedGame1.error ?? 'usinewgame failed']);
+              throw new Error(preparedGame1.error ?? 'The engine could not prepare a new game.');
+            }
             
             // Give it a moment to process
             await new Promise(resolve => setTimeout(resolve, 300));
@@ -1371,13 +1438,26 @@ const GamePage: React.FC<GamePageProps> = ({
           // Generate unique runtime ID (timestamp + random) to allow same engine for both players
           const runtimeId = `${player2EngineId}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
           console.log('[initializeTauriEngines] Spawning player 2 engine with runtime ID:', runtimeId);
+          const launchOptions2 = settings.player2Type === 'ai' && settings.player1Type === settings.player2Type ? settings.player2TempOptions : { ...await savedEngineOptions(engine.id), ...(settings.player2Type === 'ai' ? settings.player2TempOptions : recommendationEngineOptions) };
+          if (isStale()) {
+            await Promise.allSettled(engineIds.map(engineId => invoke('stop_engine', { engineId })));
+            return false;
+          }
           const spawnResult = await invoke<CommandResponse>('spawn_engine', {
             engineId: runtimeId,
             name: engine.name,
             path: engine.path,
-            tempOptions: (settings.player2Type === 'ai' && settings.player2TempOptions) || null,
+            tempOptions: launchOptions2,
           });
           console.log('[initializeTauriEngines] Player 2 spawn result:', spawnResult);
+          if (isStale()) {
+            const owned = spawnResult.success ? [...engineIds, runtimeId] : engineIds;
+            await Promise.allSettled(owned.map(engineId => invoke('stop_engine', { engineId })));
+            return false;
+          }
+          const startupMessages2 = (spawnResult.data as { startupMessages?: string[] } | undefined)?.startupMessages ?? [];
+          captureLaunch(1, runtimeId, spawnResult.success ? 'ready' : 'failed', spawnResult.success ? startupMessages2 : [spawnResult.message ?? 'Engine failed to start.', ...startupMessages2]);
+          if (!spawnResult.success) throw new Error(spawnResult.message ?? 'Engine failed to start.');
           
           if (spawnResult.success) {
             engineIds.push(runtimeId);
@@ -1389,7 +1469,11 @@ const GamePage: React.FC<GamePageProps> = ({
             
             // Send usinewgame to prepare for a new game
             console.log('[initializeTauriEngines] Sending usinewgame to player 2 engine...');
-            await sendUsiCommand(runtimeId, 'usinewgame');
+            const preparedGame2 = await sendUsiCommand(runtimeId, 'usinewgame');
+            if (!preparedGame2.success) {
+              captureLaunch(1, runtimeId, 'failed', [...startupMessages2, preparedGame2.error ?? 'usinewgame failed']);
+              throw new Error(preparedGame2.error ?? 'The engine could not prepare a new game.');
+            }
             
             // Give it a moment to process
             await new Promise(resolve => setTimeout(resolve, 300));
@@ -1401,7 +1485,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
       if (isStale()) {
         await Promise.allSettled(engineIds.map(engineId => invoke('stop_engine', { engineId })));
-        return;
+        return false;
       }
       setActiveEngineIds(engineIds);
       setEngineNames(names);
@@ -1414,8 +1498,12 @@ const GamePage: React.FC<GamePageProps> = ({
       setPlayer1EngineId(runtimePlayer1Id);
       setPlayer2EngineId(runtimePlayer2Id);
       console.log('[initializeTauriEngines] All engines initialized. Active engine IDs:', engineIds);
+      return true;
     } catch (error) {
+      await Promise.allSettled(engineIds.map(engineId => invoke('stop_engine', { engineId })));
+      if (!isStale()) { setStartupProblem(`Engine startup failed: ${String(error)}`); setActiveEngineIds([]); }
       console.error('[initializeTauriEngines] Error:', error);
+      return false;
     }
   };
 
@@ -1519,6 +1607,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
   const handlePlayer1UsiError = useCallback((engineId: string, error: string) => {
     console.error(`Tauri engine ${engineId} error: ${error}`);
+    captureRuntimeDiagnostic(engineId, error);
     const search = candidateSearchRef.current.get(engineId);
     if (search && !search.complete && error === 'Engine process died') thinkingHistoryStore.record(search, engineNamesRef.current.get(engineId) ?? engineId, 'game', 'error');
   }, []);
@@ -1598,6 +1687,7 @@ const GamePage: React.FC<GamePageProps> = ({
 
   const handlePlayer2UsiError = useCallback((engineId: string, error: string) => {
     console.error(`Tauri engine ${engineId} error: ${error}`);
+    captureRuntimeDiagnostic(engineId, error);
     const search = candidateSearchRef.current.get(engineId);
     if (search && !search.complete && error === 'Engine process died') thinkingHistoryStore.record(search, engineNamesRef.current.get(engineId) ?? engineId, 'game', 'error');
   }, []);
@@ -1744,7 +1834,7 @@ const GamePage: React.FC<GamePageProps> = ({
       [name]: {
         appearance: gameData.appearance,
         clockSnapshots: gameData.clockSnapshots,
-        analysis: gameData.analysis, gameId: gameIdRef.current,
+        analysis: gameData.analysis, matchup: gameData.matchup, gameId: gameIdRef.current,
       },
     };
     try { localStorage.setItem('shogi-saved-game-replay-metadata', JSON.stringify(newReplayMetadata)); }
@@ -1763,7 +1853,7 @@ const GamePage: React.FC<GamePageProps> = ({
     const parsed = format ? parseGame(gameText, format) : null;
     if (!parsed?.success || !parsed.data) throw new Error(parsed?.error || 'Unknown saved game format');
     const extras = savedReplayMetadata[name];
-    await handleLoadFromText({ ...parsed.data, analysis: parsed.data.analysis ?? extras?.analysis,
+    await handleLoadFromText({ ...parsed.data, analysis: parsed.data.analysis ?? extras?.analysis, matchup: parsed.data.matchup ?? extras?.matchup,
       clockSnapshots: parsed.data.clockSnapshots ?? extras?.clockSnapshots,
       metadata: { ...parsed.data.metadata, gameId: parsed.data.metadata.gameId ?? extras?.gameId } });
     setIsLoadModalOpen(false);
@@ -1778,6 +1868,8 @@ const GamePage: React.FC<GamePageProps> = ({
     if (!validGameId(loadedGameId)) throw new Error('Invalid game identifier.');
     if (embedded && (embedded.gameId !== loadedGameId || embedded.rootSfen !== gameData.position)) throw new Error('The analysis archive belongs to a different game.');
     gameData.analysis = embedded;
+    // Validate captured settings before replacing the live record; they remain descriptive only.
+    const loadedMatchup = gameData.matchup ? parseMatchup(gameData.matchup) : undefined;
     playingGenerationRef.current++;
     const generation = playingGenerationRef.current;
     playingMessagesSuspended.current = true;
@@ -1805,6 +1897,7 @@ const GamePage: React.FC<GamePageProps> = ({
     latestEvaluationRef.current.clear(); setEvaluationPoints([]);
     gameInitializedRef.current = true;
     importedMetadataRef.current = gameData.metadata;
+    setCapturedMatchup(loadedMatchup); setStartupProblem('');
     gameStartedAtRef.current = gameData.metadata.date || new Date().toISOString();
     clockSnapshotsRef.current = gameData.clockSnapshots ? [...gameData.clockSnapshots] : [];
     lastClockSnapshotPlyRef.current = Math.max(0, clockSnapshotsRef.current.length - 1);
@@ -1852,6 +1945,7 @@ const GamePage: React.FC<GamePageProps> = ({
     
     return {
       ...recordData,
+      matchup: capturedMatchup,
       analysis: archiveSnapshot.archive.searches.length || archiveSnapshot.archive.reviews.length || archiveSnapshot.archive.notes ? archiveSnapshot.archive : undefined,
       metadata: {
         ...recordData.metadata,
@@ -1873,7 +1967,7 @@ const GamePage: React.FC<GamePageProps> = ({
         ? [...clockSnapshotsRef.current]
         : undefined,
     };
-  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType, gameId, archiveSnapshot]);
+  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType, gameId, archiveSnapshot, capturedMatchup]);
 
   const workspaceKey = recordKey({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') });
   const workspaceRecord = useMemo(() => ({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') }), [workspaceKey]);
@@ -1940,6 +2034,7 @@ const GamePage: React.FC<GamePageProps> = ({
       gameInitializedRef.current = true;
       gameStartedAtRef.current = new Date().toISOString();
       importedMetadataRef.current = {};
+      setCapturedMatchup(undefined); setStartupProblem('');
       replaceGameId();
       clockSnapshotsRef.current = Array.from({ length: studyImport.moves.length + 1 }, () => ({ blackTime: 30 * 60 * 1000, whiteTime: 30 * 60 * 1000, isByoyomiBlack: false, isByoyomiWhite: false }));
       lastClockSnapshotPlyRef.current = studyImport.moves.length;
@@ -2086,6 +2181,9 @@ const GamePage: React.FC<GamePageProps> = ({
 
     return (
       <div className="game-page game-page-compact">
+        {matchupCheck.dialog}
+        {startupProblem && <div role="alert" className="matchup-launch-warning">{startupProblem}<button onClick={() => setStartupProblem('')}>Dismiss message</button></div>}
+        {capturedMatchup && <aside className="matchup-record"><details><summary>Engine matchup settings</summary><p>Decision: {capturedMatchup.decision}. Captured {new Date(capturedMatchup.checkedAt).toLocaleString()}.</p><MatchupDetails value={capturedMatchup} /></details></aside>}
         {/* Exit Confirmation Modal - COMPACT LAYOUT */}
         {isExitConfirmModalOpen && (
           <div style={{

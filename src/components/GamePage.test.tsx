@@ -50,6 +50,7 @@ describe('GamePage', () => {
     const startup = new Promise<void>(resolve => { releaseStartup = resolve; });
     vi.mocked(invoke).mockImplementation(async command => {
       if (command === 'spawn_engine') await startup;
+      if (command === 'get_engine_options') return { success: true, data: {} };
       return { success: true, data: [{ id: 'analysis', name: 'Analysis', display_name: 'Analysis', enabled: true }] };
     });
     const controller = new ShogiController();

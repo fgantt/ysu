@@ -74,12 +74,17 @@ pub async fn spawn_engine(
                 temp_options.as_ref()
             ).await {
                 log::error!("Failed to initialize engine: {}", e);
+                let messages = manager.startup_messages(&engine_id).await;
                 let _ = manager.stop_engine(&engine_id).await;
-                return Ok(CommandResponse::error(format!("Failed to initialize engine: {}", e)));
+                return Ok(CommandResponse {
+                    success: false,
+                    message: Some(format!("Failed to initialize engine: {}", e)),
+                    data: Some(serde_json::json!({ "startupMessages": messages })),
+                });
             }
             
             Ok(CommandResponse::success_with_data(
-                serde_json::json!({ "engine_id": engine_id })
+                serde_json::json!({ "engine_id": engine_id, "startupMessages": manager.startup_messages(&engine_id).await })
             ))
         }
         Err(e) => {
@@ -1103,3 +1108,41 @@ pub async fn list_image_files(
     Ok(image_files)
 }
 
+
+/// Inspect resources and explicitly configured evaluation paths without starting engines.
+#[tauri::command]
+pub async fn inspect_engine_matchup(
+    sides: Vec<crate::matchup_environment::MatchupInspection>,
+    state: State<'_, AppState>,
+) -> Result<CommandResponse, String> {
+    if sides.len() != 2 {
+        return Ok(CommandResponse::error(
+            "Exactly two matchup sides are required".into(),
+        ));
+    }
+    let storage = state.engine_storage.read().await;
+    let configs = storage.get_all_engines();
+    let mut inspected = Vec::new();
+    for side in sides {
+        if side.side > 1 || side.paths.len() > 16 {
+            return Ok(CommandResponse::error("Invalid matchup inspection".into()));
+        }
+        let Some(engine) = configs.iter().find(|engine| engine.id == side.engine_id) else {
+            return Ok(CommandResponse::error(
+                "A matchup engine is no longer installed".into(),
+            ));
+        };
+        inspected.push(crate::matchup_environment::inspect_engine(
+            side,
+            &engine.path,
+        ));
+    }
+    let cpu_count = std::thread::available_parallelism()
+        .ok()
+        .map(|value| value.get());
+    Ok(CommandResponse::success_with_data(serde_json::json!({
+        "cpuCount": cpu_count, "cpuSource": "Rust available_parallelism (logical CPUs available to this process)",
+        "memoryMiB": crate::matchup_environment::physical_memory_mib(),
+        "memorySource": "Operating-system physical memory; not currently free memory", "engines": inspected,
+    })))
+}

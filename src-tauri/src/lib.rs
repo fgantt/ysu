@@ -3,6 +3,7 @@ mod engine_manager;
 mod engine_storage;
 mod engine_validator;
 mod engine_vs_engine;
+mod matchup_environment;
 mod state;
 
 use engine_manager::EngineManager;
@@ -131,6 +132,7 @@ pub fn run() {
       commands::start_engine_vs_engine,
       commands::save_engine_options,
       commands::get_engine_options,
+      commands::inspect_engine_matchup,
       commands::clone_engine,
       commands::update_engine_display_name,
       commands::set_favorite_engine,

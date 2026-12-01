@@ -1,4 +1,4 @@
-import { render, waitFor, act } from '@testing-library/react';
+import { render, waitFor, act, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ShogiControllerProvider } from '../context/ShogiControllerContext';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -21,7 +21,7 @@ vi.mock('./SaveGameModal', () => ({ default: (props: { gameData: typeof saved.ga
 vi.mock('../utils/audio', () => ({ playPieceMoveSound: vi.fn(), playCheckmateSound: vi.fn(), playDrawSound: vi.fn(), setSoundsEnabled: vi.fn(), setVolume: vi.fn() }));
 
 const handicap = 'lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1';
-const engines = [{ id: 'black-config', name: 'Black', is_builtin: true }, { id: 'white-config', name: 'White' }];
+const engines = [{ id: 'black-config', name: 'Black', path: '/black-engine', enabled: true, is_builtin: true }, { id: 'white-config', name: 'White', path: '/white-engine', enabled: true }];
 const handlers = new Map<string, Set<EventCallback<unknown>>>();
 const commands = () => vi.mocked(invoke).mock.calls
   .filter(([name]) => name === 'send_usi_command')
@@ -47,6 +47,7 @@ async function mountGame(state: Record<string, unknown> = {}) {
     <GamePage isUsiMonitorVisible={false} lastSentCommand="" lastReceivedCommand="" communicationHistory={[]} sessions={[]}
       onToggleUsiMonitor={vi.fn()} onDismissUsiMonitor={vi.fn()} clearUsiHistory={vi.fn()} />
   </ShogiControllerProvider></MemoryRouter></StrictMode>);
+  if ((state.player1Type ?? 'ai') === 'ai' && (state.player2Type ?? 'ai') === 'ai') fireEvent.click(await screen.findByRole('button', { name: 'Play as is' }));
   return { controller, ...view };
 }
 
@@ -74,7 +75,7 @@ beforeEach(() => {
     handlers.set(name, listeners);
     return () => listeners.delete(handler);
   });
-  vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : [] }));
+  vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : command === 'get_engine_options' ? {} : [] }));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -225,6 +226,6 @@ describe('per-game engine options', () => {
     await mountGame({ player1Type: 'human', initialSfen: handicap, player1TempOptions: { USI_Threads: '8' } });
     await waitForGo(1);
     const spawns = vi.mocked(invoke).mock.calls.filter(([name]) => name === 'spawn_engine').map(([, args]) => args as { tempOptions: unknown });
-    expect(spawns.map(call => call.tempOptions)).toEqual([null, null]);
+    expect(spawns.map(call => call.tempOptions)).toEqual([{}, {}]);
   });
 });

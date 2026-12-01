@@ -1,3 +1,4 @@
+import { MATCHUP_PREFERENCES_KEY } from '../utils/engineMatchup';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useSecondaryTransparency } from '../hooks/useSecondaryTransparency';
 import PiecePreview from './PiecePreview';
@@ -144,6 +145,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   // Recommendation engine options modal state
   const [optionsModalOpen, setOptionsModalOpen] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<EngineConfig | null>(null);
+  const [matchupResetMessage, setMatchupResetMessage] = useState('');
   const [engines, setEngines] = useState<EngineConfig[]>([]);
 
   // Load engines when component mounts
@@ -431,6 +433,12 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         case 'engines':
           return (
             <>
+              <section>
+                <h3>Engine matchup reminders</h3>
+                <p>Re-enable the pre-game comparison for pairs you dismissed. Changes to configurations, options, clocks or inspected resources already show it again.</p>
+                <button onClick={() => { try { localStorage.removeItem(MATCHUP_PREFERENCES_KEY); setMatchupResetMessage('Matchup reminders reset.'); } catch (error) { setMatchupResetMessage(`Could not reset reminders: ${String(error)}`); } }}>Reset matchup reminders</button>
+                {matchupResetMessage && <p role="status">{matchupResetMessage}</p>}
+              </section>
               <section>
                 <h3>Recommendation Engine</h3>
                 <p className="setting-description">

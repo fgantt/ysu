@@ -71,3 +71,14 @@ it('offers the bundled artwork immediately and forwards both background selectio
   expect(board).toHaveBeenCalledWith('/boards/ocean-tide.png');
   expect(wallpaper).toHaveBeenCalledWith('/wallpapers/celestial-dragon.png');
 });
+
+it('resets remembered engine matchup comparisons independently of engine options', () => {
+  localStorage.setItem('shogi-dismissed-matchups', '["remembered"]');
+  localStorage.setItem('shogi-engine-test-options', 'keep');
+  render(<SettingsPanel {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: /Engines/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reset matchup reminders' }));
+  expect(localStorage.getItem('shogi-dismissed-matchups')).toBeNull();
+  expect(localStorage.getItem('shogi-engine-test-options')).toBe('keep');
+  expect(screen.getByText('Matchup reminders reset.')).toBeTruthy();
+});

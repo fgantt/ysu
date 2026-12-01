@@ -33,7 +33,7 @@ beforeEach(() => {
     const callbacks = handlers.get(name) ?? new Set(); callbacks.add(handler); handlers.set(name, callbacks);
     return () => callbacks.delete(handler);
   });
-  vi.mocked(invoke).mockImplementation(async name => ({ success: true, data: name === 'get_engines' ? [{ id: 'analysis', name: 'Analysis', enabled: true, path: '/engine', is_builtin: true }] : [] }));
+  vi.mocked(invoke).mockImplementation(async name => ({ success: true, data: name === 'get_engines' ? [{ id: 'analysis', name: 'Analysis', enabled: true, path: '/engine', is_builtin: true }] : name === 'get_engine_options' ? {} : [] }));
   localStorage.setItem('shogi-last-game-review', JSON.stringify(review));
   localStorage.setItem('shogi-saved-games', JSON.stringify({ Navigation: JSON.stringify({ position: record.initialSfen, moves: record.moves, metadata: {} }) }));
 });

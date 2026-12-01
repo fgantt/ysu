@@ -1,4 +1,14 @@
 export const analysisGuides = {
+  matchup: {
+    title: 'Checking engine matchup settings',
+    steps: [
+      'Starting a game with two AI players opens a side-by-side comparison before either playing engine launches. Known equivalent thread/hash option names line up; original option names, advertised defaults, saved values and per-game overrides remain visible. Saved values are merged with per-game overrides before launch.',
+      'Warnings identify empty or missing evaluation paths, at least 2× resource differences, book/ponder differences, unknown metadata/options and large allocations. A configured file is not proof of loading. Empty network settings may use embedded weights or a fallback. Ponder options are shown, but this coordinator alternates searches and does not send go ponder.',
+      'Review Proposed resource adjustments, then Match settings to stage common thread/hash values within both advertised ranges and known machine limits. Review the updated comparison and choose Play with matched settings. Undo returns to the original values. Global engine options are unchanged. Network/book/timing differences require deliberate per-engine edits through New Game → Engine Options.',
+      'Play as is starts with the displayed settings. Don’t ask again for this pair starts and remembers this exact configuration/options/time/resource/file-state comparison. Material changes show the check again; unavailable settings or inspection cannot be dismissed. Settings → Engines → Reset matchup reminders clears remembered choices. Startup failures and evaluation diagnostics remain visible even for dismissed comparisons.',
+      'Engine matchup settings on the game page shows captured original playing-engine settings and launch diagnostics. Save Game → JSON preserves them; named KIF/CSA/SFEN saves retain them as app-local replay metadata. External KIF/CSA/SFEN text does not carry this app-specific information. Loading a saved record never launches its captured engine paths or reapplies its settings.',
+    ],
+  },
   library: {
     title: 'Using the game library and batch queue',
     steps: [

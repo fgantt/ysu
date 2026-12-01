@@ -36,6 +36,9 @@ pub struct EngineInstance {
     command_tx: mpsc::Sender<String>,
     stop_tx: mpsc::Sender<()>,
     search_timer: SearchTimer,
+    usi_received: bool,
+    ready_received: bool,
+    startup_messages: Vec<String>,
 }
 
 /// Times each search here, from `go` to `bestmove`: in the webview both ends wait behind rendering.
@@ -75,6 +78,24 @@ impl EngineInstance {
             command_tx,
             stop_tx,
             search_timer: SearchTimer::default(),
+            usi_received: false,
+            ready_received: false,
+            startup_messages: Vec::new(),
+        }
+    }
+
+    fn observe_handshake(&mut self, line: &str) {
+        if line.trim() == "usiok" {
+            self.usi_received = true;
+        }
+        if line.trim() == "readyok" {
+            self.ready_received = true;
+        }
+    }
+
+    fn retain_startup_message(&mut self, line: &str) {
+        if self.startup_messages.len() < 128 {
+            self.startup_messages.push(line.chars().take(4096).collect());
         }
     }
 
@@ -82,6 +103,12 @@ impl EngineInstance {
     pub async fn send_command(&mut self, command: &str) -> Result<()> {
         if let Some(stdin) = &mut self.stdin {
             self.search_timer.command_sent(command, Instant::now());
+            if command.trim() == "usi" {
+                self.usi_received = false;
+            }
+            if command.trim() == "isready" {
+                self.ready_received = false;
+            }
             stdin.write_all(command.as_bytes()).await?;
             stdin.write_all(b"\n").await?;
             stdin.flush().await?;
@@ -229,13 +256,21 @@ impl EngineManager {
                 line_count += 1;
                 log::debug!("Engine {} output: {}", engine_id, line);
 
+                if let Some(engine) = engines.read().await.get(&engine_id) {
+                    let mut engine = engine.lock().await;
+                    engine.observe_handshake(&line);
+                    if line.starts_with("id ") || line.starts_with("info string ") {
+                        engine.retain_startup_message(&line);
+                    }
+                }
+
                 // Update engine status based on output
-                if line.contains("usiok") {
+                if line.trim() == "usiok" {
                     log::info!("Engine {} responded with usiok", engine_id);
                     if let Some(engine) = engines.read().await.get(&engine_id) {
                         engine.lock().await.status = EngineStatus::Ready;
                     }
-                } else if line.contains("readyok") {
+                } else if line.trim() == "readyok" {
                     log::info!("Engine {} responded with readyok", engine_id);
                     if let Some(engine) = engines.read().await.get(&engine_id) {
                         engine.lock().await.status = EngineStatus::Ready;
@@ -276,6 +311,7 @@ impl EngineManager {
     /// Spawn a task to read engine stderr and emit error events
     async fn spawn_error_reader(&self, engine_id: String, stderr: tokio::process::ChildStderr) {
         let app_handle = self.app_handle.clone();
+        let engines = self.engines.clone();
 
         tokio::spawn(async move {
             let reader = BufReader::new(stderr);
@@ -285,6 +321,9 @@ impl EngineManager {
             while let Ok(Some(line)) = lines.next_line().await {
                 line_count += 1;
                 log::warn!("Engine {} stderr: {}", engine_id, line);
+                if let Some(engine) = engines.read().await.get(&engine_id) {
+                    engine.lock().await.retain_startup_message(&format!("stderr: {}", line));
+                }
 
                 // Emit error event to frontend
                 let event_name = format!("usi-error::{}", engine_id);
@@ -411,8 +450,7 @@ impl EngineManager {
                 .or_else(|| engines.iter().find(|(id, _)| id.starts_with(engine_id)).map(|(_, e)| e));
             
             if let Some(engine) = engine {
-                let status = engine.lock().await.status.clone();
-                if matches!(status, EngineStatus::Ready) {
+                if engine.lock().await.usi_received {
                     log::info!("Received usiok from engine: {}", engine_id);
                     break;
                 }
@@ -429,10 +467,16 @@ impl EngineManager {
             if !options.is_empty() {
                 log::info!("Sending {} temporary options to engine: {}", options.len(), engine_id);
                 for (option_name, option_value) in options {
+                    if option_name.contains(['\r', '\n']) || option_value.contains(['\r', '\n']) {
+                        return Err(anyhow!("Engine options cannot contain line breaks"));
+                    }
                     let option_command = format!("setoption name {} value {}", option_name, option_value);
                     log::debug!("Sending option command: {}", option_command);
                     if let Err(e) = self.send_command_with_timeout(engine_id, &option_command, Duration::from_secs(2)).await {
-                        log::warn!("Failed to send option '{}' to engine {}: {}", option_name, engine_id, e);
+                        return Err(anyhow!(
+                            "Failed to send option '{}' to engine {}: {}",
+                            option_name, engine_id, e
+                        ));
                     }
                 }
             }
@@ -443,10 +487,16 @@ impl EngineManager {
                 if !options.is_empty() {
                     log::info!("Sending {} saved options to engine: {}", options.len(), engine_id);
                     for (option_name, option_value) in options {
-                        let option_command = format!("setoption name {} value {}", option_name, option_value);
+                        if option_name.contains(['\r', '\n']) || option_value.contains(['\r', '\n']) {
+                        return Err(anyhow!("Engine options cannot contain line breaks"));
+                    }
+                    let option_command = format!("setoption name {} value {}", option_name, option_value);
                         log::debug!("Sending option command: {}", option_command);
                         if let Err(e) = self.send_command_with_timeout(engine_id, &option_command, Duration::from_secs(2)).await {
-                            log::warn!("Failed to send option '{}' to engine {}: {}", option_name, engine_id, e);
+                            return Err(anyhow!(
+                            "Failed to send option '{}' to engine {}: {}",
+                            option_name, engine_id, e
+                        ));
                         }
                     }
                 }
@@ -473,8 +523,7 @@ impl EngineManager {
                 .or_else(|| engines.iter().find(|(id, _)| id.starts_with(engine_id)).map(|(_, e)| e));
             
             if let Some(engine) = engine {
-                let status = engine.lock().await.status.clone();
-                if matches!(status, EngineStatus::Ready) {
+                if engine.lock().await.ready_received {
                     log::info!("Received readyok from engine: {}", engine_id);
                     break;
                 }
@@ -489,6 +538,13 @@ impl EngineManager {
         Ok(())
     }
 
+
+    pub async fn startup_messages(&self, engine_id: &str) -> Vec<String> {
+        if let Some(engine) = self.engines.read().await.get(engine_id) {
+            return engine.lock().await.startup_messages.clone();
+        }
+        Vec::new()
+    }
 
     /// Stop a specific engine
     /// Supports both runtime IDs (full ID) and config IDs (prefix match)
@@ -566,6 +622,20 @@ impl EngineManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinguishes_usiok_from_readyok_and_retains_bounded_diagnostics() {
+        let mut engine = EngineInstance::new("test".into(), "Test".into(), "/test".into());
+        engine.observe_handshake("info string waiting for readyok");
+        assert!(!engine.usi_received && !engine.ready_received);
+        engine.observe_handshake("usiok");
+        assert!(engine.usi_received && !engine.ready_received);
+        engine.observe_handshake("readyok");
+        assert!(engine.ready_received);
+        for _ in 0..150 { engine.retain_startup_message(&"x".repeat(5000)); }
+        assert_eq!(engine.startup_messages.len(), 128);
+        assert_eq!(engine.startup_messages[0].len(), 4096);
+    }
 
     #[test]
     fn times_a_search_from_go_to_bestmove() {

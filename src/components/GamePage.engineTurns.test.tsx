@@ -20,7 +20,7 @@ vi.mock('../utils/audio', () => ({ playPieceMoveSound: vi.fn(), playCheckmateSou
 
 
 const rookHandicap = 'lnsgkgsnl/7b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1';
-const engines = [{ id: 'black-config', name: 'Black', is_builtin: true }, { id: 'white-config', name: 'White' }];
+const engines = [{ id: 'black-config', name: 'Black', path: '/black-engine', enabled: true, is_builtin: true }, { id: 'white-config', name: 'White', path: '/white-engine', enabled: true }];
 const handlers = new Map<string, Set<EventCallback<unknown>>>();
 const commands = () => vi.mocked(invoke).mock.calls
   .filter(([name]) => name === 'send_usi_command')
@@ -39,6 +39,7 @@ async function mountGame(sfen: string, player1Type = 'ai', player2Type = 'ai') {
     <GamePage isUsiMonitorVisible={false} lastSentCommand="" lastReceivedCommand="" communicationHistory={[]} sessions={[]}
       onToggleUsiMonitor={vi.fn()} onDismissUsiMonitor={vi.fn()} clearUsiHistory={vi.fn()} />
   </ShogiControllerProvider></MemoryRouter></StrictMode>);
+  if (player1Type === 'ai' && player2Type === 'ai') fireEvent.click(await screen.findByRole('button', { name: 'Play as is' }));
   return { controller, move, ...view };
 }
 describe('playing engine turn ownership', () => {
@@ -53,7 +54,7 @@ describe('playing engine turn ownership', () => {
       handlers.set(name, listeners);
       return () => listeners.delete(handler);
     });
-    vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : [] }));
+    vi.mocked(invoke).mockImplementation(async command => ({ success: true, data: command === 'get_engines' ? engines : command === 'get_engine_options' ? {} : [] }));
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -129,7 +130,7 @@ describe('playing engine turn ownership', () => {
       const startup = new Promise<void>(resolve => { release = resolve; });
       vi.mocked(invoke).mockImplementation(async (command, args) => {
         if (command === 'spawn_engine' && String((args as { engineId: string }).engineId).startsWith('white-config')) await startup;
-        return { success: true, data: command === 'get_engines' ? engines : [] };
+        return { success: true, data: command === 'get_engines' ? engines : command === 'get_engine_options' ? {} : [] };
       });
       const { unmount } = await mountGame(sfen);
       await waitFor(() => expect(invoke).toHaveBeenCalledWith('spawn_engine', expect.objectContaining({ engineId: expect.stringContaining('white-config') })), { timeout: 2000 });

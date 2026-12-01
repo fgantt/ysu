@@ -346,3 +346,39 @@ Move History defaults to chronological rows and scrolls its own container to the
 The table now has a single scrolling container and sticky player headers instead of a second independently scrolling tbody. Only the history container scrolls; the playing surface and floating panels are not scrolled by this behavior. Users can scroll through earlier moves between updates. Initial START entries are filtered, and Gote-starting records retain the blank initial Sente cell.
 
 Focused tests cover automatic following on both halves of a row, newest-first additions, switching back, preserved numbering/player columns and Gote-start records. Browser verification with the real component and compact styling showed move 55 at the bottom of ascending history and the top of descending history after an explicit add action.
+
+
+## Original matchup-check proposal (superseded December 1, 2026)
+
+The following describes the original proposal, not current behavior. See the current roadmap and usage guide for delivered scope and remaining limits.
+
+## Planned: engine matchup settings check
+
+Requested November 29, 2026 after a reported engine-project matchup used very different thread/hash settings and an unset evaluation-file option without making those differences visible in the GUI. This feature is planned, not implemented. Matching configuration improves transparency and comparability; it does not guarantee equal engine strength or a statistically fair contest.
+
+### Pre-game comparison
+
+- Run when both players are AI, before starting either playing engine. Compare the effective combination of advertised defaults, saved configuration, and per-game overrides. Distinguish explicit values, defaults, unsupported settings, and unknown/unavailable values; an empty override object is not proof that an engine has no effective options.
+- Show a side-by-side settings comparison, preserving each engine's original option names. Normalize known equivalents such as `Threads`/`USI_Threads` and `Hash`/`USI_Hash`; use explicit engine-aware mappings for evaluation files, pondering, books, `MoveOverhead`, and `NetworkDelay` rather than treating similarly named options as universally interchangeable.
+- Include evaluation/network configuration and evidence of loading when available, thread count, hash size, pondering, opening-book behavior, clock/time controls, and overhead/delay settings. Highlight differences and explain their likely consequence without labeling the stronger engine or declaring the match fair.
+
+### Warnings and uncertainty
+
+- Flag an empty or missing evaluation-file setting when the engine is known to require an external network, an explicitly configured file that cannot be found, or a reported load failure. Empty paths alone do not establish that evaluation is missing: an engine may have embedded/default weights or use another evaluation method. Distinguish configured file, file availability, confirmed load, and unknown status.
+- Warn about substantially different thread/hash allocations, mismatched book or pondering policies, and options that could not be loaded or applied. Define and test the resource-difference thresholds during implementation; show the underlying values regardless.
+- If pondering is actually supported/enabled, warn when concurrent search allocations exceed the machine's reported CPU capacity. Show the capacity source and uncertainty; equal thread counts in alternating searches do not necessarily imply CPU contention. Account for memory feasibility as well as each engine's advertised bounds.
+- Flag a launch path that would send no explicit options and explain which defaults would remain in effect. Treat failure to retrieve settings separately from an intentional choice to use defaults.
+
+### User choices
+
+- **Match settings:** first show the proposed per-game changes. Choose shared thread/hash values within both engines' supported ranges and available resources, retaining engine-specific option names. If there is no compatible common value, explain that instead of silently clamping to different values. Make book/ponder policy and time-related differences reviewable. Keep saved global configurations unchanged unless the user separately chooses to save them.
+- For a known compatible evaluation file, offer the detected file with its engine association and a chance to change it. Do not guess network compatibility from a filename, copy one engine's network to another, or silently download weights. Unresolved evaluation warnings remain visible after resource matching.
+- **Play as is:** retain the chosen settings and allow intentional asymmetric experiments.
+- **Don't ask again for this pair:** remember the choice for the two engine configurations and the settings/capabilities being compared. Make it reversible in settings and invalidate it when material engine/version/options changes alter the matchup. A dismissed comparison must not suppress engine-start or evaluation-load failures.
+
+### Game provenance and acceptance
+
+- Save both playing engines' reported identity/version, relevant paths, advertised defaults, effective options submitted at launch, per-game overrides, time controls, pre-game warnings, and the user's decision with the game. Record any available application/load diagnostics separately; submitted settings are not proof that the engine accepted them or loaded a network.
+- Make the captured settings inspectable from a saved game and include them in portable game JSON. Keep original matchup settings distinct from engines/settings used for later game review; applying captured settings to a new run must be an explicit action.
+- Test alias mapping, override precedence, missing metadata/options, embedded/default evaluation, missing/incompatible networks, option bounds, same-engine/different-configuration pairs, pondering contention, preference invalidation, play-as-is, unchanged global settings, and settings persistence/export. Verify the real start-game path as well as any future league/batch entry point.
+- Existing integration points: `StartGameModal.tsx` already selects both engines and holds temporary per-player options; `GamePage.tsx` launches playing engines with those options; `src-tauri/src/engine_validator.rs` reads advertised option metadata. Audit actual option resolution and launch behavior before implementing the comparison, including the reported no-options case.

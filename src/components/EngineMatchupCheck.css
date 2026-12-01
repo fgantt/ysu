@@ -1,0 +1,12 @@
+.matchup-check { width: min(1000px, 94vw); max-height: 90vh; overflow: auto; }
+.matchup-overlay { z-index: 4000; }
+.matchup-table { overflow-x: auto; }
+.matchup-table table { border-collapse: collapse; width: 100%; }
+.matchup-table th, .matchup-table td { border: 1px solid #8886; padding: 8px; text-align: left; vertical-align: top; }
+.matchup-difference { background: #a9772233; }
+.matchup-warnings { padding: 12px 12px 12px 30px; border-left: 3px solid #d99d41; background: #a9772222; }
+.matchup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.matchup-check pre, .matchup-record pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.matchup-record { position: fixed; top: 76px; right: 16px; z-index: 30; max-width: min(780px, 90vw); max-height: 75vh; overflow: auto; padding: 10px; border: 1px solid #8888; border-radius: 6px; background: var(--bg-primary, #22252a); color: var(--text-primary, #eee); }
+.matchup-record > details > summary { cursor: pointer; }
+.matchup-launch-warning { position: relative; z-index: 35; padding: 12px; background: #7e2828; color: white; }

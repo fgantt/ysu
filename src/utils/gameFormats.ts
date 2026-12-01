@@ -1,3 +1,4 @@
+import { parseMatchup, type EngineMatchup } from './engineMatchup';
 import { Color, Move, Position, Record as ShogiRecord, RecordMetadataKey, SpecialMoveType,
   exportCSA, exportKIF, getBlackPlayerName, getWhitePlayerName, importCSA, importKIF,
   type ImmutableRecord } from 'tsshogi';
@@ -43,6 +44,7 @@ export interface GameData {
   // position/moves remain available for older saves and replay consumers.
   recordKif?: string;
   analysis?: AnalysisArchive;
+  matchup?: EngineMatchup;
   appearance?: {
     boardBackground: string;
     pieceThemeType: string;
@@ -461,6 +463,7 @@ export function parseJSON(jsonText: string): ParsedGame {
     }
     createGameRecord({ ...data, metadata: data.metadata ?? {} });
     if (data.metadata?.gameId !== undefined && !validGameId(data.metadata.gameId)) throw new Error('Invalid game identifier.');
+    const matchup = data.matchup === undefined ? undefined : parseMatchup(data.matchup);
     const analysis = data.analysis === undefined ? undefined : parseAnalysisArchive(JSON.stringify(data.analysis));
     if (analysis && (analysis.rootSfen !== Position.newBySFEN(data.position)?.sfen || (data.metadata?.gameId !== undefined && analysis.gameId !== data.metadata.gameId))) {
       throw new Error('The analysis archive belongs to a different game.');
@@ -474,6 +477,7 @@ export function parseJSON(jsonText: string): ParsedGame {
         metadata: { ...data.metadata, ...(analysis ? { gameId: analysis.gameId } : {}) },
         recordKif: data.recordKif,
         analysis,
+        matchup,
         appearance: data.appearance,
         clockSnapshots: data.clockSnapshots,
       }
