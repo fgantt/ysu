@@ -1,0 +1,16 @@
+.paired-matches-page { max-width: 1100px; margin: 0 auto; padding: 24px; min-height: 100vh; background: var(--bg-primary, #202127); color: var(--text-primary, #eee); }
+.paired-matches-page header, .paired-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.paired-matches-page header h1 { flex: 1; }
+.paired-matches-page section { margin: 24px 0; }
+.paired-matches-page label { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.paired-matches-page input, .paired-matches-page select, .paired-matches-page textarea { padding: 8px; max-width: 100%; }
+.paired-matches-page textarea { min-height: 100px; width: 100%; box-sizing: border-box; }
+.paired-matches-page button { padding: 8px 12px; cursor: pointer; }
+.paired-matches-page button:disabled { opacity: .5; cursor: default; }
+.paired-games { list-style: none; display: grid; gap: 10px; padding: 0; }
+.paired-games li { border: 1px solid #8886; border-radius: 6px; padding: 12px; display: grid; gap: 8px; }
+.paired-matches-page [role="alert"] { background: #932e2e44; border-left: 3px solid #ed9696; padding: 12px; }
+.paired-matches-page pre, .paired-move-list { overflow-wrap: anywhere; white-space: pre-wrap; }
+.paired-board { width: min(480px, 100%); margin: 12px auto; pointer-events: none; }
+.paired-board .shogi-board-container, .paired-board .captured-pieces { zoom: .65; }
+@media (max-width: 560px) { .paired-board .shogi-board-container, .paired-board .captured-pieces { zoom: .4; } }

@@ -1,4 +1,15 @@
 export const analysisGuides = {
+  paired: {
+    title: 'Running paired engine matches',
+    steps: [
+      'From Home choose Paired Engine Matches. Select engines A and B, optionally set per-series Engine A/B options, and choose shared clocks, pairs per starting position and a ply-limit draw policy. Leave Starting positions blank for standard shogi, or enter one valid two-king SFEN per line.',
+      'Check settings and start series opens the existing engine matchup comparison. Match settings stages reviewed per-series resource adjustments; Play as is keeps intentional differences. Each opening is played twice per pair, A as Sente then A as Gote. Engine settings stay with A/B when colors swap. Completed games are skipped on resume.',
+      'Games run sequentially with two fresh owned processes per game, alternating normal searches and no pondering. Pause matches retains moves and clock checkpoints, charges elapsed thinking time, and retires both processes. Run / Resume captured series restarts from that position with captured options and remaining clocks; search/hash memory is not retained. Reload and backup restore never start engines.',
+      'Scoring supports resignation, no legal moves, timeouts, illegal moves, validated 27-point entering-king declarations, fourfold repetition and perpetual-check loss. The selected ply limit produces a labeled draw. Crashes, startup/transport errors, cancellation and storage errors are unscored; retry errors explicitly. Both completed games and complete-pair counts are shown, including any incomplete pair in game totals.',
+      'Inspect game shows the board, hands, moves and saved clocks. Open match game loads it for normal analysis without launching captured paths. Export individual JSON/KIF/CSA games, copy them to Game Library, or export all series and restore a validated backup. JSON and series backups preserve settings/diagnostics; external KIF/CSA do not carry the full capture.',
+      'Frozen engine configuration changes or inspected executable/evaluation-path changes require a new series. Saved global option edits do not alter existing series. Limits: 10 series, 200 retained games, 100 games per series, 20 SFEN roots, 1024 plies per game, 8 MB. Pause before leaving; storage failures halt the series with downloadable session data. This feature does not implement leagues, statistical strength estimates or CSA networking.',
+    ],
+  },
   matchup: {
     title: 'Checking engine matchup settings',
     steps: [

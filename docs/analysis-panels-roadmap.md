@@ -20,6 +20,8 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 9. **Library and batch jobs.** Home → Game Library imports record files, pasted records and existing named local saves. Metadata/result/job-status filters and paginated selection support local collections. A persistent serial queue captures each engine configuration, saved options and budget, skips matching requests, and explicitly starts/resumes reviews or starting-position mate searches. Review checkpoints retain finished move pairs; interrupted pairs restart. Missing/changed engine configurations fail before launch; imported executable paths are never launched directly. Mate timeout/unsupported/failure remain inconclusive. Results are attached to game archives and portable game/library JSON. Reload/restore never starts engines. Limits: 200 games, 1000 jobs, 4096 moves per game, 8 MB.
 
+10. **Specialist expansion — paired engine matches.** Home → Paired Engine Matches creates two-engine series with repeated SFEN roots, adjacent color-swapped legs, frozen A/B settings, existing matchup checks, serial execution, saved moves/clocks/outcomes, explicit pause/resume and completed-game skipping. Results count wins/losses/draws and points by engine identity, plus complete-pair counts. Rules include legal moves/mate, resignation, timeout, invalid moves, validated 27-point declarations, repetition/perpetual-check loss and explicit ply-limit draws. Infrastructure errors remain unscored. JSON series backup/restore, game JSON/KIF/CSA exports, read-only inspection, normal analysis opening and Game Library copy are delivered. Limits: 10 series, 200 retained games, 100 per series, 20 roots, 1024 plies, 8 MB. Leagues, shared coaching and CSA networking remain separate future directions.
+
 11. **Engine matchup settings check.** Two-AI starts compare captured effective settings before launch, offer reviewed per-game resource matching or intentional asymmetry, remember exact comparisons with reset/invalidation, and persist original settings plus startup diagnostics with games. This groundwork precedes broader specialist paired matches/leagues; see delivered behavior below.
 
 ## Existing tools retained and connected
@@ -33,9 +35,12 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 - Evaluation and USI Monitor: shared-position selection and source labels, missing-score gaps, raw protocol diagnostics.
 - Docked, floating, and native panel lifecycle, opacity preferences, menu shortcuts, Japanese/USI move labels, GIF replays, and beginner recognition practice.
 
-## Remaining priorities
+## Remaining directions and acceptance
 
-10. **Specialist expansion:** choose according to audience—shared coaching studies, paired matches/leagues, or CSA networking. Record-format support does not imply CSA networking.
+- Broader league/tournament schedules and standings beyond two-engine paired series.
+- Shared coaching studies/collaboration.
+- CSA networking. Record-format support does not imply live CSA networking.
+- Native UI, real-engine, cross-platform and full-capacity library/series manual acceptance. Automated checks do not establish these observations.
 
 ## Engine matchup settings check — delivered behavior
 
@@ -58,6 +63,7 @@ Warnings cover at least 2× thread/hash differences, missing/wrong-type evaluati
 - Persistence: `analysisArchive.ts`, `analysisProvenance.ts`, `reviewPersistence.ts`, game save/load integration.
 - Composition: `PositionEditor`, `positionEditor.ts`, and main-owned native actions.
 - Training: `mistakeTraining.ts` utilities/store and USI coordinator, `useMistakeTraining`, `MistakePractice`, Game Review/native actions, and Practice route.
+- Paired series: `pairedMatches.ts`, `pairedMatchRunner.ts`, `pairedTransport.ts`, and `PairedMatchesPage`.
 - Matchups: `engineMatchup.ts`, `matchupService.ts`, `EngineMatchupCheck`, `useMatchupCheck`, GamePage starts/persistence, and Rust inspection/handshake diagnostics.
 - Game library/batch: `gameLibrary.ts`, `libraryBatch.ts`, `GameLibraryPage`, and checkpoint support in `gameReview.ts`.
 - Exploration: `positionExplorer.ts`, `PositionExplorer`, study repertoire metadata, and main-owned source resolution.
