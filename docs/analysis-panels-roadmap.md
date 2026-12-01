@@ -18,6 +18,8 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 
 8. **Richer search controls.** Dedicated Candidate Moves analysis now exposes time/depth/node budgets, controlled continuous (`go infinite`) runs, and selected legal root moves (including drops/promotions). Continuous runs use Stop or a 1–30 minute safety stop; depth/node runs retain their 60-second watchdog. Root restrictions cap MultiPV and incompatible replies fail explicitly. Native actions retain target guards; archived request settings preserve budgets and restrictions. Stop, safety, failure, and unmount retire owned engines even when reuse is enabled.
 
+9. **Library and batch jobs.** Home → Game Library imports record files, pasted records and existing named local saves. Metadata/result/job-status filters and paginated selection support local collections. A persistent serial queue captures each engine configuration, saved options and budget, skips matching requests, and explicitly starts/resumes reviews or starting-position mate searches. Review checkpoints retain finished move pairs; interrupted pairs restart. Missing/changed engine configurations fail before launch; imported executable paths are never launched directly. Mate timeout/unsupported/failure remain inconclusive. Results are attached to game archives and portable game/library JSON. Reload/restore never starts engines. Limits: 200 games, 1000 jobs, 4096 moves per game, 8 MB.
+
 ## Existing tools retained and connected
 
 - Candidate Moves: up to five advertised MultiPV lines, score bounds/mate labels, captured roots, pinned previews, optional reusable engine process, conservative temporary options, and explicit release/idle cleanup.
@@ -32,7 +34,7 @@ Earlier implementation notes are retained in the [delivery history](archive/ANAL
 ## Remaining priorities
 
 
-9. **Library and batch jobs:** search/filter imported games, queue reviews and tsume, skip finished work and resume interrupted jobs.
+
 10. **Specialist expansion:** choose according to audience—shared coaching studies, paired matches/leagues, or CSA networking. Record-format support does not imply CSA networking.
 11. **Engine matchup settings check:** before an engine-vs-engine game, compare effective settings, highlight resource/evaluation/book mismatches, offer deliberate adjustments or play-as-is, and retain both engines' settings with the game. Treat this as groundwork for trustworthy paired matches and leagues; it can be delivered independently of that larger feature. See the proposed scope below.
 
@@ -74,6 +76,7 @@ Requested November 29, 2026 after a reported engine-project matchup used very di
 - Persistence: `analysisArchive.ts`, `analysisProvenance.ts`, `reviewPersistence.ts`, game save/load integration.
 - Composition: `PositionEditor`, `positionEditor.ts`, and main-owned native actions.
 - Training: `mistakeTraining.ts` utilities/store and USI coordinator, `useMistakeTraining`, `MistakePractice`, Game Review/native actions, and Practice route.
+- Game library/batch: `gameLibrary.ts`, `libraryBatch.ts`, `GameLibraryPage`, and checkpoint support in `gameReview.ts`.
 - Exploration: `positionExplorer.ts`, `PositionExplorer`, study repertoire metadata, and main-owned source resolution.
 - In-app documentation: `src/help/guides.ts`; external usage: `docs/user/ANALYSIS_WORKFLOW.md`.
 

@@ -3,6 +3,7 @@ import type { EngineConfig } from '../types/engine';
 import type { CandidateSearch } from '../utils/candidateAnalysis';
 import { captureProvenance, type SearchProvenance } from '../utils/analysisProvenance';
 import { AnalysisSession, analysisOptions, type AnalysisStatus, type AnalysisTransport } from './analysisSession';
+import { parseSavedReview } from '../utils/reviewPersistence';
 
 export type ReviewMethod = 'adjacent' | 'forced';
 export interface ReviewRecord { initialSfen: string; moves: string[] }
@@ -79,26 +80,33 @@ export class GameReviewRunner {
   constructor(private transport: AnalysisTransport, private publish: (state: ReviewState) => void) {}
   private update(value: ReviewState) { this.state = value; if (!this.disposed) this.publish(value); }
   restore(value: ReviewState) { if (!this.run) this.update(value); }
-  async start(record: ReviewRecord, engine: EngineConfig, seconds: number, method: ReviewMethod = 'adjacent') {
+  async start(record: ReviewRecord, engine: EngineConfig, seconds: number, method: ReviewMethod = 'adjacent', resume?: ReviewState) {
     if (this.run || this.disposed) return;
     engine = JSON.parse(JSON.stringify(engine));
+    if (resume) resume = JSON.parse(JSON.stringify(resume));
     const snapshot = { initialSfen: record.initialSfen, moves: [...record.moves] };
     let positions: string[];
     try {
       if (!snapshot.moves.length || !engine.enabled || !Number.isFinite(seconds) || seconds < 1 || seconds > 60) throw new Error('Choose an enabled engine and a game with moves to review.');
       positions = reviewPositions(snapshot);
+      if (resume && (!parseSavedReview(resume) || method !== 'forced' || resume.method !== method || !resume.record || recordKey(resume.record) !== recordKey(snapshot) || resume.engineId !== engine.id || resume.seconds !== seconds || !resume.settingsKey || resume.rows.some((row, index) => row.ply !== index + 1) || resume.completed < resume.rows.length * 2)) throw new Error('The review checkpoint does not match this request.');
     } catch (error) { this.update({ ...emptyReview, status: 'error', error: String(error) }); return; }
     const run: Run = { cancelled: false, task: Promise.resolve() };
     this.run = run;
-    this.update({ ...emptyReview, runId: crypto.randomUUID(), status: 'running', record: snapshot, engineId: engine.id, engineName: engine.display_name || engine.name, seconds, method, total: method === 'forced' ? snapshot.moves.length * 2 : positions.length });
+    const offset = resume?.rows.length ?? 0;
+    this.update({ ...emptyReview, rows: resume?.rows ?? [], completed: offset * 2, runId: resume?.runId ?? crypto.randomUUID(), status: 'running', record: snapshot, engineId: engine.id, engineName: engine.display_name || engine.name, seconds, method, total: method === 'forced' ? snapshot.moves.length * 2 : positions.length });
     run.task = (async () => {
       const saved = { ...await this.transport.options(engine.id) };
       if (run.cancelled) return;
       // Freeze settings across all positions; UI changes to saved settings cannot affect a running review.
       const transport = { ...this.transport, options: async () => ({ ...saved }) };
-      this.update({ ...this.state, provenance: captureProvenance(engine, { kind: 'time', value: seconds }, 1, analysisOptions(engine, saved, 1)), settingsKey: JSON.stringify([engine.id, engine.path, engine.metadata, seconds, method, Object.entries(saved).sort()]) });
+      const settingsKey = JSON.stringify([engine.id, engine.path, engine.metadata, seconds, method, Object.entries(saved).sort()]);
+      if (resume && resume.settingsKey !== settingsKey) throw new Error('Engine settings changed. Queue a new review instead of resuming this checkpoint.');
+      this.update({ ...this.state, provenance: resume?.provenance ?? captureProvenance(engine, { kind: 'time', value: seconds }, 1, analysisOptions(engine, saved, 1)), settingsKey });
       const searches: CandidateSearch[] = [];
-      const jobs = method === 'forced' ? snapshot.moves.flatMap((move, index) => [{ rootSfen: positions[index], searchMoves: undefined }, { rootSfen: positions[index], searchMoves: [move] }]) : positions.map(rootSfen => ({ rootSfen, searchMoves: undefined }));
+      const remaining = { initialSfen: positions[offset], moves: snapshot.moves.slice(offset) };
+      const remainingPositions = positions.slice(offset);
+      const jobs = method === 'forced' ? snapshot.moves.flatMap((move, index) => [{ rootSfen: positions[index], searchMoves: undefined }, { rootSfen: positions[index], searchMoves: [move] }]).slice(offset * 2) : positions.map(rootSfen => ({ rootSfen, searchMoves: undefined }));
       for (const { rootSfen, searchMoves } of jobs) {
         if (run.cancelled) break;
         const result = await new Promise<CandidateSearch | undefined>((resolve, reject) => {
@@ -115,7 +123,7 @@ export class GameReviewRunner {
         run.session = undefined;
         if (!result || run.cancelled) break;
         searches.push(result);
-        this.update({ ...this.state, completed: searches.length, rows: method === 'forced' ? forcedReviewRows(snapshot, searches, positions) : reviewRows(snapshot, searches) });
+        this.update({ ...this.state, completed: offset * 2 + searches.length, rows: method === 'forced' ? [...(resume?.rows ?? []), ...forcedReviewRows(remaining, searches, remainingPositions).map(row => ({ ...row, ply: row.ply + offset }))] : reviewRows(snapshot, searches) });
       }
     })();
     try { await run.task; this.update({ ...this.state, status: run.cancelled ? 'stopped' : 'complete' }); }

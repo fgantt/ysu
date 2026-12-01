@@ -25,7 +25,7 @@ export const validGameId = (value: unknown): value is string => typeof value ===
 function validOptions(value: unknown): boolean {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).length <= 256 && Object.entries(value).every(([key, item]) => text(key) && text(item));
 }
-function validProvenance(value: SearchProvenance | undefined): boolean {
+export function validProvenance(value: SearchProvenance | undefined): boolean {
   if (value === undefined) return true;
   if (!value || typeof value !== 'object') return false;
   if (value.mode !== undefined && !['analysis', 'mate'].includes(value.mode)) return false;

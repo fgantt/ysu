@@ -1821,6 +1821,14 @@ const GamePage: React.FC<GamePageProps> = ({
     controller.loadGame(gameData);
   };
 
+  const loadedLibraryNavigation = useRef<string | null>(null);
+  useEffect(() => {
+    const imported = (location.state as { libraryGame?: GameData } | null)?.libraryGame;
+    if (!imported || loadedLibraryNavigation.current === location.key) return;
+    loadedLibraryNavigation.current = location.key;
+    void handleLoadFromText(imported).catch(error => window.alert(`Could not load the library game: ${String(error)}`));
+  }, [location.key, controller]);
+
   // Memoize game data to prevent excessive re-renders
   const currentGameData = useMemo((): GameData => {
     const record = controller.getRecord();

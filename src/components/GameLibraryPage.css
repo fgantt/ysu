@@ -1,0 +1,14 @@
+.game-library-page { max-width: 1100px; margin: 0 auto; padding: 24px; color: var(--text-primary, #eee); background: var(--bg-primary, #202127); min-height: 100vh; }
+.game-library-page header, .library-controls, .library-games li > div, .library-jobs li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.game-library-page header h1 { flex: 1; }
+.game-library-page section { margin: 20px 0; }
+.game-library-page label { display: flex; flex-direction: column; gap: 5px; }
+.game-library-page input, .game-library-page select, .game-library-page textarea { padding: 8px; max-width: 100%; }
+.game-library-page textarea { width: 500px; min-height: 130px; }
+.game-library-page button { padding: 8px 12px; cursor: pointer; }
+.game-library-page button:disabled { opacity: .5; cursor: default; }
+.library-games, .library-jobs { display: grid; gap: 12px; padding: 0; list-style: none; }
+.library-games li, .library-jobs li { padding: 14px; border: 1px solid #7776; border-radius: 8px; display: grid; gap: 10px; overflow-wrap: anywhere; }
+.library-games li label { flex-direction: row; align-items: center; }
+.game-library-page [role="alert"] { background: #932e2e44; padding: 12px; border-left: 3px solid #ed9696; }
+.game-library-page nav { text-align: center; }

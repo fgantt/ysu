@@ -17,6 +17,18 @@ vi.mock('../utils/audio', () => ({ playPieceMoveSound: vi.fn(), playCheckmateSou
 describe('GamePage', () => {
   beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }));
   afterEach(() => vi.unstubAllGlobals());
+  it('loads a library record through the real game loader without starting a playing engine', async () => {
+    vi.mocked(invoke).mockResolvedValue({ success: true, data: [] });
+    const controller = new ShogiController(); await controller.initialize();
+    const load = vi.spyOn(controller, 'loadGame');
+    render(<MemoryRouter initialEntries={[{ pathname: '/game', state: { libraryGame: { position: InitialPositionSFEN.STANDARD, moves: ['7g7f'], metadata: { gameId: 'library-game', name: 'Library final', result: '1-0' } } } }]}>
+      <ShogiControllerProvider controller={controller}><GamePage isUsiMonitorVisible={false} lastSentCommand="" lastReceivedCommand="" communicationHistory={[]} sessions={[]} onToggleUsiMonitor={vi.fn()} onDismissUsiMonitor={vi.fn()} clearUsiHistory={vi.fn()} /></ShogiControllerProvider>
+    </MemoryRouter>);
+    await waitFor(() => expect(load).toHaveBeenCalledWith(expect.objectContaining({ moves: ['7g7f'], metadata: expect.objectContaining({ gameId: 'library-game', result: '1-0' }) })));
+    expect(controller.getPosition().sfen).toContain(' w ');
+    expect(controller.getSessionSettings()).toMatchObject({ player1Type: 'human', player2Type: 'human' });
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'spawn_engine')).toBe(false);
+  });
   it('plays a legal move through the real controller and board', async () => {
     const controller = new ShogiController();
     await controller.initialize();

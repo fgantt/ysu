@@ -152,3 +152,24 @@ describe('direct same-root review', () => {
     expect(f.callbacks.size).toBe(0);
   });
 });
+
+describe('review checkpoints', () => {
+  it('rejects changed saved options and mismatched records before spawning a resumed search', async () => {
+    const f = fixture();
+    const roots = new Map<string, string>();
+    vi.mocked(f.transport.send).mockImplementation(async (id, command) => {
+      if (command.startsWith('position sfen ')) roots.set(id, command.slice(14));
+      if (command.startsWith('go ')) {
+        const move = command.split(' searchmoves ')[1] ?? (roots.get(id)?.includes(' w ') ? '8c8d' : '2g2f');
+        f.callbacks.get(id)?.(`info score cp 100 pv ${move}`); f.callbacks.get(id)?.(`bestmove ${move}`);
+      }
+    });
+    await f.runner.start(record, engine, 1, 'forced');
+    const checkpoint = { ...f.states.at(-1)!, status: 'stopped' as const, rows: f.states.at(-1)!.rows.slice(0, 1), completed: 2 };
+    vi.mocked(f.transport.spawn).mockClear(); vi.mocked(f.transport.options).mockResolvedValue({ Setting: 'new value' });
+    await f.runner.start(record, engine, 1, 'forced', checkpoint);
+    expect(f.states.at(-1)?.error).toContain('settings changed'); expect(f.transport.spawn).not.toHaveBeenCalled();
+    await f.runner.start({ ...record, moves: ['2g2f'] }, engine, 1, 'forced', checkpoint);
+    expect(f.states.at(-1)?.error).toContain('does not match'); expect(f.transport.spawn).not.toHaveBeenCalled();
+  });
+});

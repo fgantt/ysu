@@ -129,6 +129,16 @@ The archive retains the latest 100 searches and 10 reviews within 2 MB. **Downlo
 
 Scores are engine estimates, not win probabilities. The analysis tools normalize their labeled evaluations, while the USI Monitor's raw search table reflects engine-reported scores, generally from the side-to-move perspective.
 
+### Game library and batch analysis
+
+From Home choose **Game Library**. Import multiple UTF-8 KIF, CSA, JSON or SFEN record files (one record per file), paste a record, or copy existing named saves with **Import local saves**. Search by name, players, date, event, location or opening; combine result and batch-status filters. Select individual games or all filtered games across pages. Library entries are separate copies of local saves; exporting and removing entries never deletes the original save.
+
+Choose **Review every played move** or **Mate search at starting position**, an installed engine and 1–60 seconds per search. **Queue selected games** captures the engine configuration and saved options. **Run / Resume queue** processes jobs serially, using the existing analysis engine’s temporary resource/book options. Matching requests already queued or finished are skipped. Reviews use two searches per move; **Pause queue** retains completed move pairs and resumes at the next unfinished move. Relaunch and backup restore never start engines automatically. Changed/missing engine configurations require queuing a new job. Saved option changes do not alter queued jobs.
+
+Found/no-mate replies finish a mate job; timeout, unsupported and errors remain distinct and retryable. A mate job searches only the record’s initial position. Use SFEN records to queue independent tsume diagrams. **Open game** makes review rows and mate outcomes available through Game Review and Game archive. **Export game**, **Export job result**, and **Export library and queue** retain results and captured settings. **Retry job** enables another explicit run; remove a job to deliberately queue it again. Removing finished jobs retains results in the game archive.
+
+The library supports 200 games, 1000 jobs, 4096 moves per game and 8 MB total. Storage failure stops processing and preserves session data for export; unreadable storage remains untouched until explicit replacement. Restore validates and replaces the entire library/queue, so export a backup first. Pause before leaving the library. Engine execution requires Tauri; browsing and backup work offline. See [the analysis workflow](docs/user/ANALYSIS_WORKFLOW.md) for details.
+
 ## Save, load, and share games
 
 **Save Game** stores a named game locally. Its **Export/Copy** tab generates text for copying to another program. **Load Game** opens a local save or imports pasted text with format detection and a manual format override.

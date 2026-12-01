@@ -1,4 +1,15 @@
 export const analysisGuides = {
+  library: {
+    title: 'Using the game library and batch queue',
+    steps: [
+      'From Home choose Game Library. Import multiple UTF-8 KIF, CSA, JSON or SFEN files, paste one record, or import existing local saves. Search names, players, dates, events, locations and openings; filter by result or batch status. Local saves remain separate copies.',
+      'Select individual games or Select filtered games. Choose Review every played move or Mate search at starting position, an enabled installed engine, and 1–60 seconds per search. Queue selected games captures the current engine options. A review uses two equal-budget searches per move; a mate job searches the record’s initial position, not every move.',
+      'Choose Run / Resume queue explicitly. Jobs run serially. Matching games, engine configurations, options, job types and budgets already in the queue are skipped, including completed jobs. Pause queue stops the current search and retains finished review moves; an unfinished pair is repeated on resume. Reloading or restoring never starts engines.',
+      'Changed or missing engine configurations require a new job. Saved option changes do not alter queued work. Retry job makes errors eligible for another explicit run. Found and no-mate replies finish mate jobs; timeout, unsupported and failure remain distinct and can be retried. A timeout is not proof that there is no mate.',
+      'Open game to inspect results through Game Review and Game archive. Export game includes its captured analysis; Export job result includes the checkpoint and captured job settings. Export library and queue backs up everything. Restoring replaces the library and queue after validation. Export before replacing or removing entries. Removing finished jobs allows those requests to be queued again.',
+      'Limits are 200 games, 1000 jobs, 4096 moves per game and 8 MB. Storage failures pause processing and retain downloadable session data. Unreadable saved data stays untouched until explicitly replaced; Export stored data preserves it for recovery. Pause before leaving the page. Engine execution requires the desktop app; library browsing and exports work offline.',
+    ],
+  },
   explorer: {
     title: 'Using Opening and Position Explorer',
     steps: [

@@ -1,5 +1,6 @@
 import { Routes, Route } from 'react-router-dom';
 import HomePage from './components/HomePage';
+import GameLibraryPage from './components/GameLibraryPage';
 import GamePage from './components/GamePage';
 import PracticePage from './components/PracticePage';
 import MistakePracticePage from './components/MistakePracticePage';
@@ -163,6 +164,7 @@ function App() {
       <ShogiControllerProvider controller={shogiController}>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/library" element={<GameLibraryPage />} />
           <Route 
             path="/game" 
             element={<GamePage 

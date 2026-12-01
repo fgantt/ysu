@@ -197,6 +197,9 @@ const HomePage: React.FC = () => {
         <p className="home-subtitle">Experience the ancient art of Japanese chess</p>
         
         <div className="navigation-grid">
+          <button className="nav-button" onClick={() => navigate('/library')}>
+            <span className="button-icon">📚</span><span className="button-text">Game Library</span>
+          </button>
           <button 
             className="nav-button primary"
             onClick={handleStartGame}

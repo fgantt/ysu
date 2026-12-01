@@ -57,3 +57,9 @@ SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX14.4.sdk npm run tauri --
 ```
 
 No global SDK or system configuration was changed.
+
+### Game library and batch queue follow-up — November 30, 2026
+
+Automated coverage verifies file/text and local-save import, metadata/result/work filters, 200-game capacity, pagination and selection across pages, queue deduplication, captured options, serial execution, completed-job skipping, review resume after reload without repeating finished move pairs, changed-engine rejection, distinct mate outcomes, process/listener cleanup, corrupt/invalid backup retention, storage failure halt, result archives and portable round trips. Game-page integration verifies opening a library record through the real controller with human players and no engine spawn. These checks do not establish real-engine or native UI behavior.
+
+Manual desktop acceptance remains pending: import a mixed UTF-8 KIF/CSA/JSON/SFEN collection; inspect Japanese metadata and branches; run reviews and mate jobs with compatible installed engines; pause during startup and either half of a review pair; relaunch and explicitly resume; inspect saved review/mate results after Open game; compare submitted/effective options in provenance; change or remove an engine configuration; verify timeout/unsupported handling and process cleanup; restore a portable backup on another installation; exercise native panels after loading; measure interaction and backup responsiveness near the 200-game/8-MB limits. Also check a constrained-storage failure and recovery/export path. Batch mate searches target starting positions only.
