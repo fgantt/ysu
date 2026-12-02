@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import HomePage from './components/HomePage';
 import GameLibraryPage from './components/GameLibraryPage';
 import PairedMatchesPage from './components/PairedMatchesPage';
+import CsaNetworkPage from './components/CsaNetworkPage';
 import GamePage from './components/GamePage';
 import PracticePage from './components/PracticePage';
 import MistakePracticePage from './components/MistakePracticePage';
@@ -167,6 +168,7 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/library" element={<GameLibraryPage />} />
           <Route path="/matches" element={<PairedMatchesPage />} />
+          <Route path="/network" element={<CsaNetworkPage />} />
           <Route 
             path="/game" 
             element={<GamePage 

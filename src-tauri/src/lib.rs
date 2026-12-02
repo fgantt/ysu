@@ -1,4 +1,5 @@
 mod commands;
+mod csa_network;
 mod engine_manager;
 mod engine_storage;
 mod engine_validator;
@@ -117,6 +118,9 @@ pub fn run() {
     })
     .invoke_handler(tauri::generate_handler![
       commands::spawn_engine,
+      commands::csa_connect,
+      commands::csa_send,
+      commands::csa_disconnect,
       commands::send_usi_command,
       commands::stop_engine,
       commands::get_engine_status,

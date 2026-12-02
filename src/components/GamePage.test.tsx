@@ -7,6 +7,7 @@ import GamePage from './GamePage';
 import { invoke } from '@tauri-apps/api/core';
 import { InitialPositionSFEN } from 'tsshogi';
 import type { StudyGameBranch } from '../utils/studyGame';
+import { csaFixtureGame } from '../test/csaFixtures';
 vi.mock('./CandidateMovesHost', () => ({ CandidateMovesHost: ({ onLoadStudyGame }: { onLoadStudyGame: (value: StudyGameBranch) => void }) => <button onClick={() => onLoadStudyGame({ rootSfen: InitialPositionSFEN.STANDARD, moves: ['7g7f'], comments: ['Opening', 'Study note'], finalSfen: '', key: 'test' })}>Request study import</button> }));
 vi.mock('../utils/pieceThemes', async importOriginal => ({ ...await importOriginal<typeof import('../utils/pieceThemes')>(), getAvailablePieceThemes: vi.fn().mockResolvedValue([]) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
@@ -44,6 +45,22 @@ describe('GamePage', () => {
     fireEvent.click(screen.getByTestId('square-5-8'));
     expect(move).toHaveBeenCalledWith('1g1f');
     expect(controller.getPosition().sfen).toContain(' w ');
+  });
+  it('preserves a CSA capture in exported JSON and named non-JSON saves without reconnecting', async () => {
+    localStorage.clear(); vi.mocked(invoke).mockResolvedValue({ success: true, data: [] });
+    const controller = new ShogiController(); await controller.initialize();
+    const game = csaFixtureGame();
+    render(<MemoryRouter initialEntries={[{ pathname: '/game', state: { libraryGame: game } }]}>
+      <ShogiControllerProvider controller={controller}><GamePage isUsiMonitorVisible={false} lastSentCommand="" lastReceivedCommand="" communicationHistory={[]} sessions={[]} onToggleUsiMonitor={vi.fn()} onDismissUsiMonitor={vi.fn()} clearUsiHistory={vi.fn()} /></ShogiControllerProvider>
+    </MemoryRouter>);
+    await screen.findByText('CSA network game settings');
+    fireEvent.keyDown(window, { code: 'KeyS', ctrlKey: !/Mac|iPhone|iPad/.test(navigator.platform), metaKey: /Mac|iPhone|iPad/.test(navigator.platform) });
+    await screen.findByRole('dialog', { name: 'Save Game' }); fireEvent.click(screen.getByRole('button', { name: 'Export/Copy' }));
+    expect(JSON.parse((screen.getByLabelText('Export Text:') as HTMLTextAreaElement).value).network).toEqual(game.network);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to Storage' })); fireEvent.change(screen.getByLabelText('Game Name:'), { target: { value: 'Network capture' } });
+    fireEvent.change(screen.getByLabelText('Save Format:'), { target: { value: 'kif' } }); fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    expect(JSON.parse(localStorage.getItem('shogi-saved-game-replay-metadata')!)['Network capture'].network).toEqual(game.network);
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'spawn_engine' || command === 'csa_connect')).toBe(false);
   });
   it('reviews a branch before replacement, cancels safely, then loads and continues playing', async () => {
     let releaseStartup!: () => void;

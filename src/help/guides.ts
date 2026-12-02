@@ -1,4 +1,15 @@
 export const analysisGuides = {
+  csa: {
+    title: 'Playing through a CSA server',
+    steps: [
+      'From Home choose CSA Network Play. Enter a server host, port (normally 4081), username and password, then Connect and log in. Standard CSA is plain TCP, without built-in encryption. Passwords are used only for the current login and are omitted from saved records and diagnostics; the form clears the password on connection.',
+      'Review the server’s game conditions, assigned color, initial position/history, clocks and declaration rules. Choose an installed local engine, optional local overrides, a per-move thinking cap and delivery reserve. Initialize engine and agree starts the local engine before sending AGREE; Reject game offer declines it. Unknown/unsupported summaries are rejected explicitly. No game is accepted automatically.',
+      'Only the assigned side is searched, without pondering. Legal USI moves, resignations and permitted win declarations are sent in CSA notation. Our moves are committed only after the server echoes them. The server’s consumed times, increments, delays, rounding and results are authoritative. Opponent options are unknown; this is not a two-engine resource matching check.',
+      'Thinking uses a bounded movetime no larger than your cap or the server allowance after reserve/rounding. Resign on my turn is available only on the local side’s turn, before a pending confirmation. Disconnect closes the socket and retires the owned engine; disconnecting mid-game may forfeit on the server. A broken connection preserves a partial record without inventing an outcome.',
+      'Saved CSA games retain confirmed moves/clocks, server conditions, local options, bounded engine diagnostics and raw server result markers. Export current record as JSON/KIF/CSA, copy completed games to Game Library, or disconnect and open a record for ordinary analysis. JSON retains the full network capture; external KIF/CSA retain supported records/results. Loading files never reconnects or launches captured paths.',
+      'Export CSA game archive backs up at most 50 games, 4096 moves each, within 8 MB. Restore replaces the archive after validation; running captures become disconnected records. Damaged data stays untouched until explicit replacement; export stored bytes first. Storage failure disconnects to avoid unsaved play, while session data remains downloadable. No automatic reconnect/rematch, TLS, direct peer protocol or server-specific lobby extensions are included.',
+    ],
+  },
   paired: {
     title: 'Running paired engine matches',
     steps: [
@@ -7,7 +18,7 @@ export const analysisGuides = {
       'Games run sequentially with two fresh owned processes per game, alternating normal searches and no pondering. Pause matches retains moves and clock checkpoints, charges elapsed thinking time, and retires both processes. Run / Resume captured series restarts from that position with captured options and remaining clocks; search/hash memory is not retained. Reload and backup restore never start engines.',
       'Scoring supports resignation, no legal moves, timeouts, illegal moves, validated 27-point entering-king declarations, fourfold repetition and perpetual-check loss. The selected ply limit produces a labeled draw. Crashes, startup/transport errors, cancellation and storage errors are unscored; retry errors explicitly. Both completed games and complete-pair counts are shown, including any incomplete pair in game totals.',
       'Inspect game shows the board, hands, moves and saved clocks. Open match game loads it for normal analysis without launching captured paths. Export individual JSON/KIF/CSA games, copy them to Game Library, or export all series and restore a validated backup. JSON and series backups preserve settings/diagnostics; external KIF/CSA do not carry the full capture.',
-      'Frozen engine configuration changes or inspected executable/evaluation-path changes require a new series. Saved global option edits do not alter existing series. Limits: 10 series, 200 retained games, 100 games per series, 20 SFEN roots, 1024 plies per game, 8 MB. Pause before leaving; storage failures halt the series with downloadable session data. This feature does not implement leagues, statistical strength estimates or CSA networking.',
+      'Frozen engine configuration changes or inspected executable/evaluation-path changes require a new series. Saved global option edits do not alter existing series. Limits: 10 series, 200 retained games, 100 games per series, 20 SFEN roots, 1024 plies per game, 8 MB. Pause before leaving; storage failures halt the series with downloadable session data. Leagues and statistical strength estimates remain future work. CSA network play has its own Home workspace.',
     ],
   },
   matchup: {

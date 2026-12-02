@@ -1,0 +1,14 @@
+.csa-network-page { max-width: 1100px; margin: 0 auto; padding: 24px; min-height: 100vh; background: var(--bg-primary, #202127); color: var(--text-primary, #eee); }
+.csa-network-page header, .csa-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.csa-network-page header h1 { flex: 1; }
+.csa-network-page section { margin: 24px 0; }
+.csa-network-page label { display: flex; flex-direction: column; gap: 5px; }
+.csa-network-page input, .csa-network-page select { padding: 8px; max-width: 100%; }
+.csa-network-page button { padding: 8px 12px; cursor: pointer; }
+.csa-network-page button:disabled { opacity: .5; cursor: default; }
+.csa-network-page [role="alert"] { background: #932e2e44; border-left: 3px solid #ed9696; padding: 12px; }
+.csa-network-page pre, .csa-moves { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; overflow: auto; }
+.csa-board { width: min(480px, 100%); margin: 12px auto; pointer-events: none; }
+.csa-board .shogi-board-container, .csa-board .captured-pieces { zoom: .65; }
+.csa-network-page li { margin: 12px 0; }
+@media (max-width: 560px) { .csa-board .shogi-board-container, .csa-board .captured-pieces { zoom: .4; } }

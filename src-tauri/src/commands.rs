@@ -1146,3 +1146,41 @@ pub async fn inspect_engine_matchup(
         "memorySource": "Operating-system physical memory; not currently free memory", "engines": inspected,
     })))
 }
+
+/// Open a CSA TCP session. The request is deliberately not logged (it contains credentials).
+#[tauri::command]
+pub async fn csa_connect(
+    request: crate::csa_network::CsaConnect,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<CommandResponse, String> {
+    use tauri::Emitter;
+    let event = format!("csa-network::{}", request.connection_id);
+    state
+        .csa_network
+        .connect(
+            request,
+            std::sync::Arc::new(move |payload| {
+                let _ = app.emit(&event, payload);
+            }),
+        )
+        .await?;
+    Ok(CommandResponse::success())
+}
+#[tauri::command]
+pub async fn csa_send(
+    connection_id: String,
+    line: String,
+    state: State<'_, AppState>,
+) -> Result<CommandResponse, String> {
+    state.csa_network.send(&connection_id, line).await?;
+    Ok(CommandResponse::success())
+}
+#[tauri::command]
+pub async fn csa_disconnect(
+    connection_id: String,
+    state: State<'_, AppState>,
+) -> Result<CommandResponse, String> {
+    state.csa_network.disconnect(&connection_id).await;
+    Ok(CommandResponse::success())
+}

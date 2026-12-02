@@ -1,3 +1,4 @@
+import { parseCsaCapture, type CsaNetworkRecord } from '../utils/csaNetworkRecord';
 import { useMatchupCheck } from '../hooks/useMatchupCheck';
 import { MatchupDetails } from './EngineMatchupCheck';
 import { prepareMatchup, savedEngineOptions } from '../utils/matchupService';
@@ -113,6 +114,7 @@ const GamePage: React.FC<GamePageProps> = ({
   };
   const controller = useShogiController();
   const matchupCheck = useMatchupCheck();
+  const [capturedNetwork, setCapturedNetwork] = useState<CsaNetworkRecord>();
   const [capturedMatchup, setCapturedMatchupState] = useState<EngineMatchup>();
   const matchupRef = useRef<EngineMatchup | undefined>(undefined);
   const setCapturedMatchup = (value?: EngineMatchup) => { matchupRef.current = value; setCapturedMatchupState(value); };
@@ -226,7 +228,7 @@ const GamePage: React.FC<GamePageProps> = ({
   const [isExitConfirmModalOpen, setIsExitConfirmModalOpen] = useState(false);
   const [savedGames, setSavedGames] = useState<{[key: string]: string}>({});
   const [savedReplayMetadata, setSavedReplayMetadata] = useState<{
-    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots' | 'analysis' | 'matchup'> & { gameId?: string };
+    [key: string]: Pick<GameData, 'appearance' | 'clockSnapshots' | 'analysis' | 'matchup' | 'network'> & { gameId?: string };
   }>({});
   const [isInCheck, setIsInCheck] = useState(false);
   const [kingInCheckSquare, setKingInCheckSquare] = useState<Square | null>(null);
@@ -1342,9 +1344,9 @@ const GamePage: React.FC<GamePageProps> = ({
         }
         if (!matchup || isStale()) return false;
         parseMatchup(matchup);
-        setCapturedMatchup(matchup);
+        setCapturedMatchup(matchup); setCapturedNetwork(undefined);
         settings = { ...settings, player1TempOptions: matchup.sides[0].submitted, player2TempOptions: matchup.sides[1].submitted };
-      } else setCapturedMatchup(undefined);
+      } else { setCapturedMatchup(undefined); setCapturedNetwork(undefined); }
 
       // Store engines for display name lookup in USI monitor
       setAvailableEngines(response.data);
@@ -1834,7 +1836,7 @@ const GamePage: React.FC<GamePageProps> = ({
       [name]: {
         appearance: gameData.appearance,
         clockSnapshots: gameData.clockSnapshots,
-        analysis: gameData.analysis, matchup: gameData.matchup, gameId: gameIdRef.current,
+        analysis: gameData.analysis, matchup: gameData.matchup, network: gameData.network, gameId: gameIdRef.current,
       },
     };
     try { localStorage.setItem('shogi-saved-game-replay-metadata', JSON.stringify(newReplayMetadata)); }
@@ -1853,7 +1855,7 @@ const GamePage: React.FC<GamePageProps> = ({
     const parsed = format ? parseGame(gameText, format) : null;
     if (!parsed?.success || !parsed.data) throw new Error(parsed?.error || 'Unknown saved game format');
     const extras = savedReplayMetadata[name];
-    await handleLoadFromText({ ...parsed.data, analysis: parsed.data.analysis ?? extras?.analysis, matchup: parsed.data.matchup ?? extras?.matchup,
+    await handleLoadFromText({ ...parsed.data, analysis: parsed.data.analysis ?? extras?.analysis, matchup: parsed.data.matchup ?? extras?.matchup, network: parsed.data.network ?? extras?.network,
       clockSnapshots: parsed.data.clockSnapshots ?? extras?.clockSnapshots,
       metadata: { ...parsed.data.metadata, gameId: parsed.data.metadata.gameId ?? extras?.gameId } });
     setIsLoadModalOpen(false);
@@ -1870,6 +1872,7 @@ const GamePage: React.FC<GamePageProps> = ({
     gameData.analysis = embedded;
     // Validate captured settings before replacing the live record; they remain descriptive only.
     const loadedMatchup = gameData.matchup ? parseMatchup(gameData.matchup) : undefined;
+    const loadedNetwork = gameData.network ? parseCsaCapture(gameData.network) : undefined;
     playingGenerationRef.current++;
     const generation = playingGenerationRef.current;
     playingMessagesSuspended.current = true;
@@ -1897,7 +1900,7 @@ const GamePage: React.FC<GamePageProps> = ({
     latestEvaluationRef.current.clear(); setEvaluationPoints([]);
     gameInitializedRef.current = true;
     importedMetadataRef.current = gameData.metadata;
-    setCapturedMatchup(loadedMatchup); setStartupProblem('');
+    setCapturedMatchup(loadedMatchup); setCapturedNetwork(loadedNetwork); setStartupProblem('');
     gameStartedAtRef.current = gameData.metadata.date || new Date().toISOString();
     clockSnapshotsRef.current = gameData.clockSnapshots ? [...gameData.clockSnapshots] : [];
     lastClockSnapshotPlyRef.current = Math.max(0, clockSnapshotsRef.current.length - 1);
@@ -1946,6 +1949,7 @@ const GamePage: React.FC<GamePageProps> = ({
     return {
       ...recordData,
       matchup: capturedMatchup,
+      network: capturedNetwork,
       analysis: archiveSnapshot.archive.searches.length || archiveSnapshot.archive.reviews.length || archiveSnapshot.archive.notes ? archiveSnapshot.archive : undefined,
       metadata: {
         ...recordData.metadata,
@@ -1967,7 +1971,7 @@ const GamePage: React.FC<GamePageProps> = ({
         ? [...clockSnapshotsRef.current]
         : undefined,
     };
-  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType, gameId, archiveSnapshot, capturedMatchup]);
+  }, [controller, position?.sfen, moves, blackTime, whiteTime, boardBackground, pieceLabelType, notation, player1Type, player2Type, player1EngineId, player2EngineId, engineNames, winner, endgameType, gameId, archiveSnapshot, capturedMatchup, capturedNetwork]);
 
   const workspaceKey = recordKey({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') });
   const workspaceRecord = useMemo(() => ({ initialSfen: currentGameData.position, moves: currentGameData.moves.filter(move => move !== 'resign') }), [workspaceKey]);
@@ -2034,7 +2038,7 @@ const GamePage: React.FC<GamePageProps> = ({
       gameInitializedRef.current = true;
       gameStartedAtRef.current = new Date().toISOString();
       importedMetadataRef.current = {};
-      setCapturedMatchup(undefined); setStartupProblem('');
+      setCapturedMatchup(undefined); setCapturedNetwork(undefined); setStartupProblem('');
       replaceGameId();
       clockSnapshotsRef.current = Array.from({ length: studyImport.moves.length + 1 }, () => ({ blackTime: 30 * 60 * 1000, whiteTime: 30 * 60 * 1000, isByoyomiBlack: false, isByoyomiWhite: false }));
       lastClockSnapshotPlyRef.current = studyImport.moves.length;
@@ -2183,6 +2187,7 @@ const GamePage: React.FC<GamePageProps> = ({
       <div className="game-page game-page-compact">
         {matchupCheck.dialog}
         {startupProblem && <div role="alert" className="matchup-launch-warning">{startupProblem}<button onClick={() => setStartupProblem('')}>Dismiss message</button></div>}
+        {capturedNetwork && <aside className="matchup-record"><details><summary>CSA network game settings</summary><p>This is a saved capture; it does not reconnect or apply engine settings.</p><pre>{JSON.stringify(capturedNetwork, null, 2)}</pre></details></aside>}
         {capturedMatchup && <aside className="matchup-record"><details><summary>Engine matchup settings</summary><p>Decision: {capturedMatchup.decision}. Captured {new Date(capturedMatchup.checkedAt).toLocaleString()}.</p><MatchupDetails value={capturedMatchup} /></details></aside>}
         {/* Exit Confirmation Modal - COMPACT LAYOUT */}
         {isExitConfirmModalOpen && (

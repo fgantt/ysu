@@ -1,3 +1,4 @@
+import { parseCsaCapture, type CsaNetworkRecord } from './csaNetworkRecord';
 import { parseMatchup, type EngineMatchup } from './engineMatchup';
 import { Color, Move, Position, Record as ShogiRecord, RecordMetadataKey, SpecialMoveType,
   exportCSA, exportKIF, getBlackPlayerName, getWhitePlayerName, importCSA, importKIF,
@@ -45,6 +46,7 @@ export interface GameData {
   recordKif?: string;
   analysis?: AnalysisArchive;
   matchup?: EngineMatchup;
+  network?: CsaNetworkRecord;
   appearance?: {
     boardBackground: string;
     pieceThemeType: string;
@@ -463,6 +465,7 @@ export function parseJSON(jsonText: string): ParsedGame {
     }
     createGameRecord({ ...data, metadata: data.metadata ?? {} });
     if (data.metadata?.gameId !== undefined && !validGameId(data.metadata.gameId)) throw new Error('Invalid game identifier.');
+    const network = data.network === undefined ? undefined : parseCsaCapture(data.network);
     const matchup = data.matchup === undefined ? undefined : parseMatchup(data.matchup);
     const analysis = data.analysis === undefined ? undefined : parseAnalysisArchive(JSON.stringify(data.analysis));
     if (analysis && (analysis.rootSfen !== Position.newBySFEN(data.position)?.sfen || (data.metadata?.gameId !== undefined && analysis.gameId !== data.metadata.gameId))) {
@@ -478,6 +481,7 @@ export function parseJSON(jsonText: string): ParsedGame {
         recordKif: data.recordKif,
         analysis,
         matchup,
+        network,
         appearance: data.appearance,
         clockSnapshots: data.clockSnapshots,
       }

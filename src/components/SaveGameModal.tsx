@@ -92,6 +92,7 @@ const SaveGameModal: React.FC<SaveGameModalProps> = ({ isOpen, onClose, onSave, 
 
         <div className="save-game-modal-content">
           {gameData?.analysis && <p>JSON includes saved analysis, engine settings, and notes. Other exported formats contain the game record; analysis remains attached to local saves.</p>}
+          {gameData?.network && <p>JSON includes the CSA server conditions and local engine capture. Other exported formats omit that capture; named local saves retain it in app metadata.</p>}
           {exportError && <p role="alert">{exportError}</p>}
           {saveError && <p role="alert">{saveError} Export JSON to keep a backup.</p>}
           {activeTab === 'save' && (
