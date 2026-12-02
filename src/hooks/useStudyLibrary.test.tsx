@@ -33,4 +33,14 @@ describe('Study library persistence', () => {
     act(() => view.result.current.commit(next));
     expect(view.result.current.library.studies).toHaveLength(2); expect(view.result.current.error).toContain('download');
   });
+  it('preserves valid edits made in another window and keeps this session exportable', () => {
+    const original = newStudyLibrary(); localStorage.setItem(STUDY_LIBRARY_KEY, JSON.stringify(original));
+    const view = renderHook(useStudyLibrary);
+    const remote = editStudyLibrary(original, { type: 'study-rename', title: 'Other window' });
+    localStorage.setItem(STUDY_LIBRARY_KEY, JSON.stringify(remote));
+    const next = editStudyLibrary(original, { type: 'study-rename', title: 'Unsaved coaching session' });
+    act(() => view.result.current.commit(next));
+    expect(localStorage.getItem(STUDY_LIBRARY_KEY)).toBe(JSON.stringify(remote));
+    expect(view.result.current.library).toEqual(next); expect(view.result.current.error).toContain('another window');
+  });
 });

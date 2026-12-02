@@ -512,3 +512,23 @@ it('forwards native advanced limits and move restrictions only for the current a
   expect(analysisAction).toHaveBeenLastCalledWith(expect.objectContaining(action));
   expect(view.getByRole('button', { name: 'Analyze position' })).toBeTruthy();
 });
+
+it('routes native coaching discussions through the owner and rejects stale chapter actions without touching play', async () => {
+  const { newStudyLibrary, activeChapter, activeStudy, editStudyLibrary, STUDY_LIBRARY_KEY, studyWorkspaceKey } = await import('../utils/studyLibrary');
+  const library = editStudyLibrary(newStudyLibrary(saveVariation(emptyStudy(), InitialPositionSFEN.STANDARD, ['7g7f'], 'Coaching')), { type: 'study-coaching-enable' });
+  localStorage.setItem(STUDY_LIBRARY_KEY, JSON.stringify(library)); const key = studyWorkspaceKey(library), node = activeChapter(library).tree.roots[0].children[0];
+  const view = render(<CandidateMovesHost payload={payload} record={record} engines={[]} isVisible onToggle={vi.fn()} onDismiss={vi.fn()} />);
+  await act(async () => { await Promise.resolve(); });
+  act(() => fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true, altKey: true }));
+  const author = { name: 'Native coach', role: 'coach' };
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'study-coaching-post', workspaceKey: key, nodeId: node.id, sfen: node.sfen, author, text: 'Compare this defense.' } }));
+  let saved = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!); const threadId = activeStudy(saved).coaching!.threads[0].id;
+  expect(view.getByText('Compare this defense.')).toBeTruthy();
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'chapter-create', title: 'Other chapter', workspaceKey: key } }));
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'study-coaching-reply', workspaceKey: key, threadId, author, text: 'Wrong chapter' } }));
+  expect(view.getByText('The active study or chapter changed. Reopen its controls before editing.')).toBeTruthy();
+  saved = JSON.parse(localStorage.getItem(STUDY_LIBRARY_KEY)!);
+  expect(activeStudy(saved).coaching!.threads[0].messages).toHaveLength(1);
+  act(() => handlers.get('analysis-panels:action')?.({ payload: { type: 'study-coaching-open', workspaceKey: studyWorkspaceKey(saved), threadId } }));
+  expect(view.getByText('Move 1 / 1')).toBeTruthy(); expect(record.moves).toEqual(['7g7f']); expect(analysisAction).not.toHaveBeenCalled(); expect(reviewStart).not.toHaveBeenCalled();
+});

@@ -1,9 +1,9 @@
-import { emptyStudy, parseVariationStudy, type VariationStudy } from './variationTree';
-import { validAnnotations } from './studyAnnotations';
+import { emptyStudy, type VariationStudy } from './variationTree';
+import { parseStudyContent, studyIdentifier, type StudyContent, type StudyChapter, type RepertoireSide } from './studyContent';
+import { applyCoachingAction, parseCoachingData, type CoachingData, type CoachingAction } from './coachingStudies';
+export type { StudyChapter, RepertoireSide } from './studyContent';
 
-export type RepertoireSide = 'sente' | 'gote' | 'both';
-export interface StudyChapter { id: string; title: string; tree: VariationStudy; repertoireFor?: RepertoireSide }
-export interface NamedStudy { id: string; title: string; tags: string[]; chapters: StudyChapter[] }
+export interface NamedStudy extends StudyContent { id: string; coaching?: CoachingData }
 export interface StudyLibrary { version: 1; studies: NamedStudy[]; activeStudyId: string; activeChapterId: string }
 export const STUDY_LIBRARY_KEY = 'shogi-study-library';
 export const STUDY_LIBRARY_LIMIT = 2_000_000;
@@ -12,10 +12,8 @@ export type StudyLibraryAction = { workspaceKey?: string } & (
   { type: 'study-create' | 'chapter-create'; title: string } | { type: 'study-rename' | 'chapter-rename'; title: string } |
   { type: 'study-tags'; tags: string[] } | { type: 'study-remove' | 'chapter-remove' } |
   { type: 'chapter-repertoire'; side: RepertoireSide | 'none' } |
-  { type: 'chapter-reorder'; offset: number } | { type: 'study-library-import'; text: string }
+  { type: 'chapter-reorder'; offset: number } | { type: 'study-library-import'; text: string } | CoachingAction
 );
-const title = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 120 && value.trim() === value;
-const id = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 const chapter = (name: string, tree = emptyStudy()): StudyChapter => ({ id: crypto.randomUUID(), title: name, tree });
 export function newStudyLibrary(tree = emptyStudy()): StudyLibrary {
   const first = chapter('Main chapter', tree);
@@ -30,15 +28,18 @@ export function parseStudyLibrary(raw: string): StudyLibrary {
   if (raw.length > STUDY_LIBRARY_LIMIT) throw new Error('Study library exceeds 2 MB.');
   const value = JSON.parse(raw) as StudyLibrary;
   if (value?.version !== 1 || !Array.isArray(value.studies) || value.studies.length < 1 || value.studies.length > 20) throw new Error('A study library must contain 1–20 studies.');
-  const ids = new Set<string>(); let nodes = 0;
-  const unique = (key: unknown) => { if (!id(key) || ids.has(key)) throw new Error('Invalid or duplicate study/chapter identifier.'); ids.add(key); };
+  const ids = new Set<string>(); const shares = new Set<string>(); let nodes = 0;
+  const unique = (key: unknown) => { if (!studyIdentifier(key) || ids.has(key)) throw new Error('Invalid or duplicate study/chapter identifier.'); ids.add(key); };
   for (const study of value.studies) {
-    if (!study || !title(study.title) || !Array.isArray(study.tags) || !validAnnotations({ tags: study.tags }) || !Array.isArray(study.chapters) || study.chapters.length < 1 || study.chapters.length > 20) throw new Error('Invalid study name, tags, or chapters (1–20 required).');
-    unique(study.id);
+    const content = parseStudyContent(study);
+    unique(study.id); study.title = content.title; study.tags = content.tags; study.chapters = content.chapters;
+    if (study.coaching !== undefined) {
+      study.coaching = parseCoachingData(study.coaching);
+      if (shares.has(study.coaching.shareId)) throw new Error('Duplicate coaching sharing identity.');
+      shares.add(study.coaching.shareId);
+    }
     for (const item of study.chapters) {
-      if (!item || !title(item.title)) throw new Error('Chapter names must contain 1–120 characters.');
-      if (item.repertoireFor !== undefined && !['sente', 'gote', 'both'].includes(item.repertoireFor)) throw new Error('Invalid repertoire side.');
-      unique(item.id); item.tree = parseVariationStudy(JSON.stringify(item.tree));
+      unique(item.id);
       const count = (values: typeof item.tree.roots) => { for (const node of values) { nodes++; count(node.children); } }; count(item.tree.roots);
     }
   }
@@ -54,6 +55,7 @@ export function replaceChapterTree(library: StudyLibrary, tree: VariationStudy):
 export function editStudyLibrary(library: StudyLibrary, action: StudyLibraryAction): StudyLibrary {
   if (action.workspaceKey !== undefined && action.workspaceKey !== studyWorkspaceKey(library)) throw new Error('The active study or chapter changed. Reopen its controls before editing.');
   if (action.type === 'study-library-import') return parseStudyLibrary(action.text);
+  if (action.type.startsWith('study-coaching-')) return parseStudyLibrary(JSON.stringify(applyCoachingAction(library, action as CoachingAction)));
   const next: StudyLibrary = JSON.parse(JSON.stringify(library));
   const study = activeStudy(next);
   if (action.type === 'study-open') {

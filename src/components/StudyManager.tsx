@@ -3,6 +3,7 @@ import { activeChapter, activeStudy, studyWorkspaceKey, type StudyLibrary, type 
 import { parseTags } from '../utils/studyAnnotations';
 import './StudyManager.css';
 import AnalysisInstructions from './AnalysisInstructions';
+import { CoachingStudies } from './CoachingStudies';
 
 export function StudyManager({ library, onAction }: { library: StudyLibrary; onAction: (action: StudyLibraryAction) => void }) {
   const study = activeStudy(library); const chapter = activeChapter(library);
@@ -32,7 +33,8 @@ export function StudyManager({ library, onAction }: { library: StudyLibrary; onA
       <form onSubmit={event => { event.preventDefault(); try { send({ type: 'study-tags', tags: parseTags(tags) }); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Invalid tags.'); } }}><label>Study tags (comma separated)<input value={tags} maxLength={500} onChange={event => setTags(event.target.value)} /></label><button>Save study tags</button></form>
       <details><summary>Remove a study or chapter</summary><p>Removing a chapter deletes its entire tree. Removing a study deletes all of its chapters. Download a library backup first. Keep at least one study and one chapter per study.</p><button disabled={study.chapters.length === 1} onClick={() => send({ type: 'chapter-remove' })}>Delete current chapter</button><button disabled={library.studies.length === 1} onClick={() => send({ type: 'study-remove' })}>Delete current study</button></details>
     </details>
-    <details><summary>Library backup and restore</summary><p>Library JSON preserves all named studies, chapters, branch order, comments, bookmarks, tags, glyphs, arrows and circles. Import replaces the entire library after validation. Download a backup before replacing it.</p>
+    <CoachingStudies library={library} onAction={send} />
+    <details><summary>Library backup and restore</summary><p>Library JSON preserves all named studies, chapters, branch order, comments, bookmarks, tags, glyphs, arrows, circles and shared coaching metadata/discussions. Import replaces the entire library after validation. Download a backup before replacing it.</p>
       <a download="shogi-study-library.json" href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(library))}`}>Download study library JSON</a>
       <label>Import study library JSON<textarea value={text} maxLength={2000000} onChange={event => setText(event.target.value)} /></label><button disabled={!text.trim()} onClick={() => send({ type: 'study-library-import', text })}>Replace library from JSON</button>
       <small>Up to 20 studies, 20 chapters per study, 10000 positions and 2 MB for the library. Each chapter retains its existing 2000-position and 256-move branch limits. Chapter study JSON and per-root KIF remain available below.</small>

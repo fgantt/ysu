@@ -1,0 +1,8 @@
+.coaching-studies { margin: 14px 0; padding: 10px; border: 1px solid var(--color-border-medium); border-radius: 5px; }
+.coaching-studies .coaching-identity { display: flex; gap: 10px; flex-wrap: wrap; }
+.coaching-studies .coaching-identity label { flex: 1; min-width: 150px; }
+.coaching-studies .coaching-filter { display: flex; flex-direction: row; align-items: center; }
+.coaching-studies input[type="checkbox"] { width: auto; }
+.coaching-discussion { border-top: 1px solid var(--color-border-medium); margin-top: 14px; padding-top: 10px; }
+.coaching-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.coaching-studies pre { max-height: 300px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }

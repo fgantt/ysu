@@ -4,25 +4,28 @@ import { parseVariationStudy, VARIATION_STORAGE_KEY } from '../utils/variationTr
 
 export function useStudyLibrary() {
   const [initial] = useState(() => {
+    let stored: string | null | undefined;
     try {
-      const raw = localStorage.getItem(STUDY_LIBRARY_KEY);
+      const raw = localStorage.getItem(STUDY_LIBRARY_KEY); stored = raw;
       if (raw) {
-        try { return { library: parseStudyLibrary(raw), error: '', blocked: false }; }
-        catch { return { library: newStudyLibrary(), error: 'The saved study library is damaged and has been retained. Import a valid library backup to repair it. New work remains in this session.', blocked: true }; }
+        try { return { stored, library: parseStudyLibrary(raw), error: '', blocked: false }; }
+        catch { return { stored, library: newStudyLibrary(), error: 'The saved study library is damaged and has been retained. Import a valid library backup to repair it. New work remains in this session.', blocked: true }; }
       }
       const legacy = localStorage.getItem(VARIATION_STORAGE_KEY);
-      return { library: newStudyLibrary(legacy ? parseVariationStudy(legacy) : undefined), error: '', blocked: false };
-    } catch { return { library: newStudyLibrary(), error: 'The saved study could not be read. It has not been overwritten; import a valid backup or save a new line to start again.', blocked: false }; }
+      return { stored, library: newStudyLibrary(legacy ? parseVariationStudy(legacy) : undefined), error: '', blocked: false };
+    } catch { return { stored, library: newStudyLibrary(), error: 'The saved study could not be read. It has not been overwritten; import a valid backup or save a new line to start again.', blocked: false }; }
   });
   const [library, setLibrary] = useState(initial.library);
   const [error, setError] = useState(initial.error);
   const blocked = useRef(initial.blocked);
+  const lastStored = useRef(initial.stored);
   const commit = (next: StudyLibrary, repair = false) => {
     const raw = JSON.stringify(next); parseStudyLibrary(raw);
     setLibrary(next);
     try {
       if (blocked.current && !repair) throw new Error('Damaged study library has been retained. Import a valid library backup to repair it.');
       const previous = localStorage.getItem(STUDY_LIBRARY_KEY);
+      if (!repair && previous !== lastStored.current) throw new Error('The stored study library changed in another window. Download this session library, then reload and review a coaching merge or explicitly restore a library backup.');
       if (previous) {
         try { parseStudyLibrary(previous); }
         catch {
@@ -30,7 +33,7 @@ export function useStudyLibrary() {
           localStorage.setItem(STUDY_LIBRARY_KEY + ':damaged', previous);
         }
       }
-      localStorage.setItem(STUDY_LIBRARY_KEY, raw); blocked.current = false;
+      localStorage.setItem(STUDY_LIBRARY_KEY, raw); lastStored.current = raw; blocked.current = false;
       // Keep a version-one snapshot of the active chapter for older installations.
       try { localStorage.setItem(VARIATION_STORAGE_KEY, JSON.stringify(activeChapter(next).tree)); setError(''); }
       catch { setError('The library was saved, but its legacy chapter snapshot could not be updated. Download a library backup.'); }

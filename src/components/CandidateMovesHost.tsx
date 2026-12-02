@@ -209,7 +209,7 @@ export function CandidateMovesHost({ payload, engines, record, isVisible, onTogg
     try {
       const next = editStudyLibrary(workspace.library, action);
       workspace.commit(next, action.type === 'study-library-import');
-      if (studyWorkspaceKey(next) !== workspaceKey || action.type === 'study-library-import') {
+      if (studyWorkspaceKey(next) !== workspaceKey || action.type === 'study-library-import' || action.type === 'study-coaching-open' || action.type === 'study-coaching-import') {
         setVariationHistory([]);
         const tree = activeChapter(next).tree;
         const path = tree.selectedId ? variationPath(tree, tree.selectedId) : null;

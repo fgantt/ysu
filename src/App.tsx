@@ -3,6 +3,7 @@ import HomePage from './components/HomePage';
 import GameLibraryPage from './components/GameLibraryPage';
 import PairedMatchesPage from './components/PairedMatchesPage';
 import CsaNetworkPage from './components/CsaNetworkPage';
+import CoachingStudiesPage from './components/CoachingStudiesPage';
 import GamePage from './components/GamePage';
 import PracticePage from './components/PracticePage';
 import MistakePracticePage from './components/MistakePracticePage';
@@ -169,6 +170,7 @@ function App() {
           <Route path="/library" element={<GameLibraryPage />} />
           <Route path="/matches" element={<PairedMatchesPage />} />
           <Route path="/network" element={<CsaNetworkPage />} />
+          <Route path="/coaching" element={<CoachingStudiesPage />} />
           <Route 
             path="/game" 
             element={<GamePage 

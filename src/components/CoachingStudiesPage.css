@@ -1,0 +1,7 @@
+.coaching-page { max-width: 1050px; margin: 0 auto; padding: 24px; background: var(--color-bg-panel); color: var(--color-text-primary); min-height: 100vh; }
+.coaching-page header { display: flex; align-items: center; gap: 16px; }
+.coaching-page > details label { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; }
+.coaching-page > details input, .coaching-page > details textarea { width: 100%; box-sizing: border-box; }
+.coaching-page [role="alert"] { padding: 12px; border-left: 3px solid #df4545; }
+.coaching-page button { margin: 4px; padding: 7px 12px; }
+.coaching-board { width: 100%; overflow-x: auto; margin: 16px 0; }

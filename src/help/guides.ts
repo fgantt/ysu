@@ -1,4 +1,15 @@
 export const analysisGuides = {
+  coaching: {
+    title: 'Sharing coaching studies',
+    steps: [
+      'Open Home → Shared Coaching Studies or Studies and chapters in Continuation Board. Enable coaching for this study creates a stable sharing identity and original comparison snapshot. Existing studies, chapters, branches and annotations remain editable. No account, server or real-time sync is used.',
+      'Enter Your contributor name and coaching role, select a saved position in Variation Tree, and Post position discussion. Names and coach/student/peer roles are self-reported labels, not authentication or permissions. Post replies, resolve or reopen discussions, and filter open discussions. Open discussion position navigates the study preview only. Deleted or changed positions keep their captured SFEN and move path without being attached to another node.',
+      'Download coaching study JSON and send it yourself. The recipient previews the package and chooses Add shared study. Returned edits are previewed in the matching study. Separate chapters and independent replies can combine; conflicting edits to one chapter require choosing the entire local or incoming chapter. Every conflict needs an explicit choice. Cancel leaves the library untouched, and a changed study invalidates the preview.',
+      'The original comparison snapshot stays fixed. Older returned packages can therefore require conflict review; imports never decide that a newer timestamp wins. Unrelated sharing identities or starting snapshots cannot merge. Keep the full study library backup so the same original snapshot is available on both installations.',
+      'Coaching JSON contains all chapters, annotations and discussions, plus the original starting snapshot, including content removed later. Inspect it before sharing. Full library backups retain coaching data; chapter study JSON and KIF do not carry discussions. Loading/importing never starts an engine or changes the live game.',
+      'Limits: 200 discussions per study, 50 messages per discussion and 4000 characters per message. Original snapshots count toward the existing 2 MB study-library limit; other study/chapter/node limits still apply. On storage failure the library remains in the session and can be downloaded. Damaged storage requires the existing explicit full-library recovery workflow.',
+    ],
+  },
   csa: {
     title: 'Playing through a CSA server',
     steps: [
